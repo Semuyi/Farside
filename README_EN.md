@@ -92,7 +92,7 @@ Moving an app with "Recent on main screen" in the quick panel does not turn off 
 | Show ring on AOD | On | Keeps the ring and percentage on the rear always-on display. To reduce burn-in the line uses the AOD line width (default 6, or the awake width if that is thinner; at 6 or less no pixel stays lit the whole time), the line and track drop to 60% alpha, the sweep is off, the color follows the cover the same way as when awake (rules above), and the drawing shifts within ±3 px every 2 minutes. Width, brightness and color ease in and out together with the rear cards when the rear screen dozes or wakes |
 | 18 Pro features | On | AI rear-screen entries, device and download adaptation, app-card unlocking, Personal Assistant store adaptation and AI app-card index synchronization |
 | Module entry | Rear screen settings | Shows the entry on Themes' rear-screen settings page, or at the top / middle / bottom of the system Settings home page; can be turned off |
-| Configuration backup / restore | — | Exports every setting to `Farside-config.json` in the storage root and reads it back |
+| Configuration backup / restore | — | Uses root to save settings to `Farside-config.json` at the storage root. To restore, select the file with the system picker and confirm the summary. The add-on manages resources and the app-card index separately. |
 | Check for updates | On | Shows release notes when a new version is available, downloads it inside the app, and hands it to the system installer when you tap Install |
 
 Starting with the OS4.0.10.0 beta, the Xiaomi 17 Pro Max ships the 18 Pro rear-screen features itself. When Farside detects this, "18 Pro features" and "Face enrollment compatibility" are greyed out and the system handles them; on older systems the module enables them as before.
@@ -142,16 +142,16 @@ Complete collection requires root and a `su -M` implementation. Reports record p
 
 ## Build
 
-Use JDK 21, Android SDK 37 and Build Tools 37.0.0. The wrapper pins Gradle 9.9.1; [app/build.gradle](app/build.gradle) is the version authority. Configure `JAVA_HOME` and `sdk.dir` in ignored `local.properties`, then run:
+Use JDK 21, Android SDK Platform 37.2 (`platforms;android-37.2`), Build Tools 37.0.0 and Gradle Wrapper 9.9.1. Set the `JAVA_HOME` environment variable to the JDK directory. In `local.properties`, set `sdk.dir` to the Android SDK root. Run the following commands from the repository root.
 
 ```powershell
-.\gradlew.bat :app:testDebugUnitTest :app:assembleDebug :app:lintDebug --offline --console=plain
-.\gradlew.bat :app:assembleRelease --offline --console=plain
+.\gradlew.bat :app:testDebugUnitTest :app:lintDebug :app:assembleDebug --console=plain
+.\gradlew.bat :app:assembleRelease --console=plain
 ```
 
 On Linux / macOS use `./gradlew` instead of `.\gradlew.bat` with the same arguments.
 
-Without cached dependencies or the wrapper distribution, remove `--offline` and prepare dependencies online. Debug output: `app/build/outputs/apk/debug/app-debug.apk`.
+The Debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 
 Release enables R8 and resource shrinking. Signed output is `app/build/outputs/apk/release/app-release.apk`; without signing it is `app-release-unsigned.apk`. Signing reads `RELEASE_STORE_FILE`, `RELEASE_STORE_PASSWORD`, `RELEASE_KEY_PASSWORD` and optional `RELEASE_KEY_ALIAS` (default: `hyperbackscreen`) from `local.properties` or matching environment variables. Relative key paths resolve from `app/`; absent an explicit path, the build checks `app/release-key.jks`. An explicitly configured key with incomplete settings fails the build. Available signing credentials also sign Debug without enabling minification; otherwise Debug uses its default certificate. Updating an installed app requires the same signing certificate.
 
@@ -181,14 +181,14 @@ app/                         LSPosed module (app + hooks in one APK)
     batteryring/             Rear battery ring: geometry, layout, colors and injected view
     lyric/                   Rear live lyrics: SuperLyric subscription (3.x / 4.x), Lyricon subscription, music card artist line and lyrics for the immersive lyrics page
     rearmusic/               Farside music card: background, lyric layout and animation, touch
-    tile/                    Control Center tile (cast to rear)
+    tile/                    Control Center tiles for casting to the rear screen and recording it
     ui/                      Module app Compose UI, one package per page, including the launch animation, announcements, in-app updates and settings search
   src/debug/                 Debug-only host probe
   src/test/                  Unit tests mirroring the main packages
 libs/aegis-sdk/              Aegis client SDK (announcements, update checks, version history)
 ksu-module/                  Rear-screen add-on resource module (KernelSU / Magisk)
   packaging/                 Module scripts and WebUI
-  tools/                     Build, validation and device diagnostic scripts
+  tools/                     ROM resource sync, packaging and validation scripts
 ```
 
 ## Add-on resource module

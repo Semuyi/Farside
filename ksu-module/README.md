@@ -1,6 +1,6 @@
 # Farside 背屏附加资源模块（ksu-module）
 
-Farside 附加模块的打包工程，产出 zip 模块包（支持 **KernelSU 系**与 **Magisk 系**管理器，APatch 未支持；判据见主仓交接文档 6.2）。
+Farside 背屏附加资源模块适用于小米 17 Pro 系列（`popsicle`、`pandora`）。请在 **KernelSU 系**或 **Magisk 系**管理器中安装 ZIP。安装脚本会检查机型与运行环境，遇到 APatch 或 recovery 环境时会终止安装。
 
 位于主仓的 `ksu-module/` 目录下，**源码与工具脚本受 git 管理**；二进制产物与逆向材料（`analysis/`、`rom_assets/`、`archive/`、`out/*.zip`、`out/*.apk`、`out/screenshots/`）被 `.gitignore` 排除，只留在本地，交付走 GitHub Release 附件。下文路径都相对主仓根目录。
 
@@ -43,16 +43,18 @@ python ksu-module/tools/sync_rom_assets.py --verify
 
 ```powershell
 pwsh -NoProfile -ExecutionPolicy Bypass -File .\ksu-module\tools\validate_personalization_module.ps1 `
-  -ZipPath .\ksu-module\out\Farside_v<version>.zip
+  -ZipPath .\ksu-module\out\Farside_v1.7.zip
 ```
 
-装到设备（**装完必须重启**，管理器不会自动补跑 late_start 服务）：
+使用 KernelSU 时，在已授权 root 的设备上执行以下命令。使用 Magisk 时，在管理器的模块页面选择从本地安装 `Farside_v1.7.zip`。两种方式安装后均需重启，让 `service.sh` 执行开机同步。
 
 ```bash
-adb push ksu-module/out/Farside_v<version>.zip /data/local/tmp/
-adb shell su -c 'ksud module install /data/local/tmp/Farside_v<version>.zip'
+adb push ksu-module/out/Farside_v1.7.zip /data/local/tmp/
+adb shell su -c 'ksud module install /data/local/tmp/Farside_v1.7.zip'
 adb reboot
 ```
+
+重启并解锁后，用 `adb shell su -c 'sh /data/adb/modules/mibackscreen_18_personalization/status.sh --text'` 查看资源、索引和应用卡状态。用户删除的预置卡会保留删除状态，可在模块状态面板的背屏中心分组选择「恢复预置卡」。
 
 ## tools/ 一览
 

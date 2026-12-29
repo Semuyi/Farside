@@ -92,7 +92,7 @@
 | AOD 显示电量环 | 开 | 背屏息屏显示时继续显示电量环和数字电量；为减少烧屏，线条按「AOD 线条粗细」画（默认 6，亮屏线条更细时取亮屏的值），线条和底轨透明度降到 60%，不画流光，听歌时颜色和亮屏一样跟随封面取色（规则同上两项），位置每 2 分钟在 ±3 像素内移动一次；粗细不超过 6 时没有一直点亮的像素。进出息屏时粗细、亮度和颜色随背屏卡片一起平滑过渡 |
 | 开启18pro系列背屏新功能 | 开 | AI 背屏入口、机型与下载适配、应用卡解锁、智能助理应用卡商店适配、AI 索引同步 |
 | 模块入口 | 妙享背屏 | 入口放在主题壁纸的妙享背屏设置页，或系统设置首页的顶部 / 中部 / 底部，也可以关闭 |
-| 配置备份 / 恢复 | — | 导出全部设置到存储根目录 `Farside-config.json`，可读回 |
+| 配置备份 / 恢复 | — | 导出时通过 root 将设置写入存储根目录的 `Farside-config.json`。恢复时用系统文件选择器选取备份，核对摘要后确认导入。附加资源和应用卡索引由附加资源模块管理 |
 | 检查更新 | 开 | 有新版本时弹窗显示更新说明，在 App 内下载，下载完点「安装」交给系统安装器 |
 
 小米 17 Pro Max 从 OS4.0.10.0 内测起系统自带 18 Pro 系列背屏功能。Farside 检测到后，「开启18pro系列背屏新功能」和「修复人脸录入兼容」置灰，相关功能交给系统；旧系统上照常由模块开启。
@@ -107,7 +107,7 @@
 
 ## 安装
 
-- Android 16+（API 36），LSPosed 或兼容 Modern Xposed 的框架。
+- Android 16+（API 36）。使用支持 libxposed API 102 的 LSPosed 或兼容框架。模块元数据声明最低 API 101、目标 API 102，代码依赖 API 102。
 - Hook 依赖宿主类与方法签名，系统或宿主更新后需重新核验。实测机型：小米 17 Pro Max（popsicle / 2509FPN0BC），HyperOS 4。
 
 启用模块并勾选 5 个作用域，重启手机：
@@ -130,16 +130,16 @@
 
 ## 构建
 
-JDK 21、Android SDK 37、Build Tools 37.0.0、Gradle 9.9.1（Wrapper）。配置 `JAVA_HOME` 与 `local.properties` 的 `sdk.dir`：
+使用 JDK 21、Android SDK Platform 37.2（`platforms;android-37.2`）、Build Tools 37.0.0 和 Gradle Wrapper 9.9.1。将环境变量 `JAVA_HOME` 指向 JDK，在 `local.properties` 中将 `sdk.dir` 指向 Android SDK 根目录。在仓库根目录执行以下命令。
 
 ```powershell
-.\gradlew.bat :app:testDebugUnitTest :app:assembleDebug :app:lintDebug --offline --console=plain
-.\gradlew.bat :app:assembleRelease --offline --console=plain
+.\gradlew.bat :app:testDebugUnitTest :app:lintDebug :app:assembleDebug --console=plain
+.\gradlew.bat :app:assembleRelease --console=plain
 ```
 
 Linux / macOS 用 `./gradlew` 代替 `.\gradlew.bat`，参数相同。
 
-无依赖缓存时去掉 `--offline`。Release 签名从 `local.properties` 或环境变量读 `RELEASE_STORE_FILE` / `RELEASE_STORE_PASSWORD` / `RELEASE_KEY_PASSWORD`（可选 `RELEASE_KEY_ALIAS`，默认 `hyperbackscreen`），未配置则输出未签名包。覆盖安装须同证书。
+Debug 包位于 `app/build/outputs/apk/debug/app-debug.apk`。Release 签名从 `local.properties` 或环境变量读取 `RELEASE_STORE_FILE`、`RELEASE_STORE_PASSWORD` 和 `RELEASE_KEY_PASSWORD`（可选 `RELEASE_KEY_ALIAS`，默认 `hyperbackscreen`）。配置完整时 Debug 和 Release 共用证书，发行包位于 `app/build/outputs/apk/release/app-release.apk`。未配置签名时生成 `app-release-unsigned.apk`。覆盖安装须使用同一证书。
 
 公告、检查更新与版本历史走 Aegis 后端，参数放在根目录的 `aegis.properties`（不进 git，按 `aegis.properties.example` 填 `baseUrl` 与 `appKey`）。没有这个文件时这三项功能关闭，Release 构建会直接终止。
 
@@ -148,7 +148,7 @@ Linux / macOS 用 `./gradlew` 代替 `.\gradlew.bat`，参数相同。
 ```
 app/                         LSPosed 模块（App + Hook，同一个 APK）
   src/main/java/hook/HyperBackscreen/
-    app/                     Application：绑定 Xposed 服务、启动时对齐偏好
+    app/                     Application 绑定 Xposed 服务并在启动时同步偏好
     bridge/                  偏好登记表、桥接与同步（App ↔ 各作用域）、Provider、诊断日志
     common/                  常量与纯逻辑，App 和 Hook 共用
     model/                   偏好取值类型（息屏时间、换壁纸间隔 / 顺序、定时关屏）
@@ -165,14 +165,14 @@ app/                         LSPosed 模块（App + Hook，同一个 APK）
     batteryring/             背屏电量环：几何 / 布局 / 配色与注入的 View
     lyric/                   背屏实时歌词：SuperLyric 订阅（3.x / 4.x）、词幕订阅、音乐卡片歌手行写入与沉浸式歌词页送词
     rearmusic/               Farside 音乐卡片：背景、歌词排版与动画、触摸
-    tile/                    控制中心磁贴（投到背屏）
+    tile/                    控制中心磁贴（投到背屏、背屏录屏）
     ui/                      模块 App 的 Compose 界面（按页面分包），含启动动画、公告、应用内更新与设置搜索
   src/debug/                 仅 Debug 包含的宿主探针
   src/test/                  单元测试，包结构与 main 对应
 libs/aegis-sdk/              Aegis 客户端 SDK（公告、检查更新、版本历史）
 ksu-module/                  背屏附加资源模块（KernelSU / Magisk）
   packaging/                 模块脚本与 WebUI
-  tools/                     构建、校验与设备诊断脚本
+  tools/                     ROM 资源同步、打包与校验脚本
 ```
 
 ## 附加资源模块
