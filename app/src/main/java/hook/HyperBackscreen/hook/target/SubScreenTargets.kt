@@ -40,6 +40,26 @@ internal object SubScreenTargets {
         strings = listOf("saveAppInfoList: appInfoList is empty"),
     )
 
+    @JvmField
+    val PIN_MANAGER = ClassTarget(
+        id = "pin_manager",
+        packages = emptyList(),
+        strings = listOf("PinManager", "Too many pin messages", "Too many pin messages in main thread"),
+        exactStrings = true,
+        shape = { SubScreenMembers.stickyNotes(it) != null },
+    )
+
+    /** 便利贴的接收、主线程写入和助手写入各自检查一次列表长度。 */
+    @JvmStatic
+    fun pinLimitCheck(id: String, method: java.lang.reflect.Method): MethodTarget = MethodTarget(
+        id = "pin_limit_$id",
+        ownerClass = method.declaringClass.name,
+        returnType = method.returnType.name,
+        parameterTypes = method.parameterTypes.map { it.name },
+        usingNumbers = listOf(9),
+        invokeMethodSpecs = listOf(InvokeMethodSpec("java.util.ArrayList", "int", emptyList())),
+    )
+
     /** 应用卡列表监听器：(ArrayList, String, 条目) 回调。 */
     @JvmField
     val APP_LIST_LISTENER = ClassTarget(
@@ -120,6 +140,7 @@ internal object SubScreenTargets {
 
     val all: List<ClassTarget> = listOf(
         APP_LIST_MANAGER,
+        PIN_MANAGER,
         APP_LIST_LISTENER,
         LAUNCHER_HOLDER,
         LAUNCHER_ENTRY,

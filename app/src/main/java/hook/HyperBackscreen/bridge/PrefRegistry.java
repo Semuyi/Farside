@@ -12,6 +12,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.UnaryOperator;
 
+import hook.HyperBackscreen.batteryring.LensMetric;
+import hook.HyperBackscreen.batteryring.LensSettings;
 import hook.HyperBackscreen.common.AutoWallpaperRotationPolicy;
 import hook.HyperBackscreen.common.Constants;
 import hook.HyperBackscreen.common.PackageListCodec;
@@ -125,8 +127,13 @@ final class PrefRegistry {
                 PrefsBridge.DEFAULT_REMOVE_WALLPAPER_LIMIT).observed().panelWritable());
         specs.add(toggle(Constants.KEY_REMOVE_APP_CARD_LIMIT,
                 PrefsBridge.DEFAULT_REMOVE_APP_CARD_LIMIT).observed().panelWritable());
+        specs.add(toggle(Constants.KEY_REMOVE_STICKY_NOTE_LIMIT,
+                PrefsBridge.DEFAULT_REMOVE_STICKY_NOTE_LIMIT).observed());
         specs.add(toggle(Constants.KEY_ENABLE_BATTERY_RING,
                 PrefsBridge.DEFAULT_ENABLE_BATTERY_RING).observed().panelWritable());
+        specs.add(toggle(Constants.KEY_REAR_NOTIFICATIONS, PrefsBridge.DEFAULT_REAR_NOTIFICATIONS).observed());
+        specs.add(packages(Constants.KEY_REAR_NOTIFICATION_APPS, "").privateValue());
+        specs.add(toggle(Constants.KEY_FIX_REAR_CALL_BUTTONS, PrefsBridge.DEFAULT_FIX_REAR_CALL_BUTTONS).observed());
         specs.add(toggle(Constants.KEY_FIX_REAR_SCREEN_APPLY,
                 PrefsBridge.DEFAULT_FIX_REAR_SCREEN_APPLY).observed());
         specs.add(new Spec(Constants.KEY_FACE_ENROLLMENT_COMPAT,
@@ -200,7 +207,12 @@ final class PrefRegistry {
         specs.add(text(Constants.KEY_BATTERY_RING_TRACK, PrefsBridge.DEFAULT_BATTERY_RING_TRACK,
                 oneOf("0", "1")).observed());
         specs.add(text(Constants.KEY_BATTERY_RING_STYLE, PrefsBridge.DEFAULT_BATTERY_RING_STYLE,
-                oneOf("contour", "twin")).observed());
+                oneOf("contour", "twin", "info")).observed());
+        specs.add(text(Constants.KEY_RING_TOP, PrefsBridge.DEFAULT_RING_TOP, LensMetric::normalized).observed());
+        specs.add(text(Constants.KEY_RING_BOTTOM, PrefsBridge.DEFAULT_RING_BOTTOM, LensMetric::normalized).observed());
+        specs.add(text(Constants.KEY_RING_VALUES, PrefsBridge.DEFAULT_RING_VALUES, oneOf("0", "1")).observed());
+        specs.add(text(Constants.KEY_RING_STEP_GOAL, PrefsBridge.DEFAULT_RING_STEP_GOAL,
+                LensSettings::normalizedGoal).observed());
         specs.add(number(Constants.KEY_BATTERY_LOW_THRESHOLD, PrefsBridge.DEFAULT_BATTERY_LOW_THRESHOLD));
         specs.add(text(Constants.KEY_BATTERY_CHARGE_SWEEP, PrefsBridge.DEFAULT_BATTERY_CHARGE_SWEEP,
                 oneOf("0", "1")).observed());

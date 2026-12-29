@@ -13,10 +13,26 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.exclude
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
+import hook.HyperBackscreen.ui.components.ModalBackground
+import hook.HyperBackscreen.ui.components.pageInsets
+import hook.HyperBackscreen.ui.theme.currentTopBarBlur
+import top.yukonga.miuix.kmp.utils.overScrollVertical
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -77,6 +93,7 @@ internal fun SettingsSearchEntry(onClick: () -> Unit, modifier: Modifier = Modif
  */
 @Composable
 internal fun SettingsSearchOverlay(
+    background: ModalBackground,
     expanded: Boolean,
     onDismissRequest: () -> Unit,
     showBatteryRing: Boolean,
@@ -91,32 +108,50 @@ internal fun SettingsSearchOverlay(
     val listState = rememberLazyListState()
     val resultTopPadding = 12.dp
     val barPadding = GlassSearchOverlayDefaults.VerticalPadding
+    val top = pageInsets.only(WindowInsetsSides.Top)
+    val sides = pageInsets.only(WindowInsetsSides.Horizontal)
+    var bounce by remember { mutableFloatStateOf(0f) }
+    var hasResults by remember { mutableStateOf(false) }
     GlassSearchOverlay(
         expanded = expanded,
+        blurEnabled = currentTopBarBlur,
+        topInsets = top,
+        horizontalInsetsModifier = Modifier.windowInsetsPadding(sides),
         onDismissRequest = onDismissRequest,
         scrollMaterialThreshold = barPadding + resultTopPadding,
         label = stringResource(R.string.settings_search_hint),
         searchIcon = SearchIcon,
         scrollOffset = {
             when {
-                listState.layoutInfo.totalItemsCount == 0 -> 0f
+                !hasResults || listState.layoutInfo.totalItemsCount == 0 -> 0f
                 listState.firstVisibleItemIndex > 0 -> Float.MAX_VALUE
-                else -> listState.firstVisibleItemScrollOffset.toFloat()
+                else -> listState.firstVisibleItemScrollOffset - bounce
             }
         },
     ) { query ->
+        background.Panel()
+        NavigationBackHandler(
+            state = rememberNavigationEventState(NavigationEventInfo.None),
+            isBackEnabled = !expanded,
+            onBackCompleted = {},
+        )
         val results = remember(documents, query) { SettingsSearchMatcher.search(documents, query) }
-        val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-        val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        LaunchedEffect(query) {
+            hasResults = results.isNotEmpty()
+            bounce = 0f
+            listState.requestScrollToItem(0)
+        }
+        val statusTop = top.asPaddingValues().calculateTopPadding()
+        val bottom = pageInsets.exclude(WindowInsets.ime).asPaddingValues().calculateBottomPadding()
+        val padding = PaddingValues(start = 12.dp, end = 12.dp,
+            top = statusTop + GlassSearchOverlayDefaults.BarHeight + barPadding * 2 + resultTopPadding,
+            bottom = bottom + 24.dp)
         LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                start = 12.dp,
-                end = 12.dp,
-                top = statusTop + GlassSearchOverlayDefaults.BarHeight + barPadding * 2 + resultTopPadding,
-                bottom = bottom + 24.dp,
-            ),
+            modifier = Modifier.fillMaxSize().windowInsetsPadding(sides).consumeWindowInsets(padding)
+                .overScrollVertical(onOffsetChanged = { bounce = it }),
+            overscrollEffect = null,
+            contentPadding = padding,
         ) {
             if (query.isNotBlank() && results.isEmpty()) {
                 item(key = "empty") {
@@ -166,6 +201,7 @@ private fun searchDocuments(context: Context, showBatteryRing: Boolean): List<Se
                 title = context.getString(target.titleRes),
                 summary = target.summaryRes?.let(context::getString),
                 path = root + shownPages,
+                aliases = target.aliases,
             )
         }
 

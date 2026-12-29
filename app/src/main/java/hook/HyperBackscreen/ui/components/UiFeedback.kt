@@ -13,16 +13,31 @@ import top.yukonga.miuix.kmp.basic.SnackbarResult
 internal class UiFeedback(private val scope: CoroutineScope) {
     val host = SnackbarHostState()
 
-    fun dismiss() { scope.launch { host.newestSnackbarData()?.dismiss() } }
+    private var generation = 0L
+    private var currentOwner: Any? = null
+    fun dismiss() {
+        currentOwner = null
+        val id = ++generation
+        scope.launch { if (generation == id) host.newestSnackbarData()?.dismiss() }
+    }
 
-    fun show(message: String, actionLabel: String? = null, action: (() -> Unit)? = null) {
+    fun dismissOwner(owner: Any) {
+        if (currentOwner === owner) dismiss()
+    }
+
+    fun show(message: String, actionLabel: String? = null, owner: Any? = null, action: (() -> Unit)? = null) {
+        currentOwner = owner
+        val id = ++generation
         scope.launch {
-            // Keep actionable feedback visible, without accumulating an unbounded stack of errors.
+            if (generation != id) return@launch
             host.newestSnackbarData()?.dismiss()
             val result = host.showSnackbar(message, actionLabel,
                 withDismissAction = actionLabel != null,
                 duration = if (actionLabel != null) SnackbarDuration.Indefinite else SnackbarDuration.Long)
-            if (result == SnackbarResult.ActionPerformed) action?.invoke()
+            if (generation == id) {
+                currentOwner = null
+                if (result == SnackbarResult.ActionPerformed) action?.invoke()
+            }
         }
     }
 }

@@ -15,10 +15,15 @@ import hook.HyperBackscreen.batteryring.BatteryRingLayout
 import hook.HyperBackscreen.bridge.HostSync
 import hook.HyperBackscreen.bridge.ModulePreferencesSnapshot
 import hook.HyperBackscreen.bridge.PrefsBridge
+import hook.HyperBackscreen.bridge.RearPanelData
 import hook.HyperBackscreen.bridge.RearScreenTimeoutSync
 import hook.HyperBackscreen.common.Constants
 import hook.HyperBackscreen.common.PackageListCodec
 import hook.HyperBackscreen.lyric.LyricSourceMode
+import hook.HyperBackscreen.lyric.LyricStyle
+import hook.HyperBackscreen.lyric.LyricAppSetting
+import hook.HyperBackscreen.lyric.LyricAppSettings
+import androidx.compose.runtime.MutableState
 import hook.HyperBackscreen.model.AutoWallpaperOrder
 import hook.HyperBackscreen.model.RearScreenOffTimeout
 import hook.HyperBackscreen.model.RearScreenSchedulePrefs
@@ -52,6 +57,7 @@ internal class HomeController(
     private val context: Context,
     private val scope: CoroutineScope,
     private val feedback: UiFeedback,
+    private val musicWidgetWhitelistDirty: MutableState<Boolean>,
     private val resources: () -> Resources,
 ) {
     private val preferences: SharedPreferences =
@@ -60,7 +66,7 @@ internal class HomeController(
 
     // 首帧初始值一次性从 App 本地缓存读出（无 Binder）。远程偏好与本地缓存的同步由 ModuleApp
     // 绑定服务时的 PrefsBridge.syncOnServiceAvailable 完成，写回本地后经 observe 刷新界面。
-    var settings by mutableStateOf(HomeSettings.of(ModulePreferencesSnapshot.read(preferences)))
+    var settings by mutableStateOf(mediaWrites.project(HomeSettings.of(ModulePreferencesSnapshot.read(preferences))))
         private set
 
     var app by mutableStateOf(readAppSettings())
@@ -74,19 +80,16 @@ internal class HomeController(
     private var activationTimedOut = false
 
     /** 提交要等 Binder 返回的设置，提交期间忽略同组的重复点击。 */
-    private enum class SaveGroup { EIGHTEEN_PRO, BATTERY_RING, LONG_PRESS, APP_CARD, REAR_LYRIC }
+    private enum class SaveGroup { EIGHTEEN_PRO, BATTERY_RING, LONG_PRESS, APP_CARD }
 
     private val saving = mutableSetOf<SaveGroup>()
     private val pendingColorWrites = mutableMapOf<String, Pair<String, Job>>()
-
-    /** 音乐白名单在选择页里改过：离开选择页时重启一次背屏中心（宿主只在加载卡片时读名单）。 */
-    private var musicWidgetWhitelistDirty = false
 
     fun observe(invalidate: Runnable) = ModulePreferencesSnapshot.observe(preferences, invalidate)
 
     /** 处理事件时才读取当前偏好，排队中的多次刷新不会把旧值写回界面。 */
     fun refresh() {
-        settings = HomeSettings.of(ModulePreferencesSnapshot.read(preferences))
+        settings = mediaWrites.project(HomeSettings.of(ModulePreferencesSnapshot.read(preferences)))
         moduleActivated = when {
             ModuleApp.getService() != null -> ActivationState.ACTIVE
             // 服务断开（之前已激活）或等待超时后仍没有服务，才算未激活。
@@ -146,6 +149,28 @@ internal class HomeController(
         settings = settings.copy(removeAppCardLimit = value)
         PrefsBridge.writeRemoveAppCardLimitFromUi(context, value)
         restart(Constants.TARGET_PACKAGE)
+    }
+
+    fun setRemoveStickyNoteLimit(value: Boolean) {
+        settings = settings.copy(removeStickyNoteLimit = value)
+        PrefsBridge.writeRemoveStickyNoteLimitFromUi(context, value)
+    }
+
+    fun setFixRearCallButtons(value: Boolean) {
+        settings = settings.copy(fixRearCallButtons = value)
+        PrefsBridge.writeFixRearCallButtonsFromUi(context, value)
+    }
+
+    fun setRearNotifications(value: Boolean) {
+        settings = settings.copy(rearNotifications = value)
+        PrefsBridge.writeRearNotificationsFromUi(context, value)
+        RearPanelData.changed(context)
+    }
+
+    fun setRearNotificationApps(packages: String) {
+        settings = settings.copy(rearNotificationApps = packages)
+        PrefsBridge.writeRearNotificationAppsFromUi(context, packages)
+        RearPanelData.changed(context)
     }
 
     fun setAutoWallpaperInterval(minutes: Int) {
@@ -269,12 +294,11 @@ internal class HomeController(
         PrefsBridge.writeBatteryPercentPositionFromUi(context, position.prefValue)
     }
 
-    fun setBatteryLayout(layout: BatteryRingLayout) {
-        settings = settings.copy(batteryLayout = layout)
-        // 一项一条偏好；键清单由布局自己给出（水平偏移按当前所在侧取键），加项时不用改这里。
-        layout.entries(settings.batteryPercentPosition).forEach { (key, value) ->
-            PrefsBridge.writeBatteryLayoutFromUi(context, key, value)
-        }
+    fun setBatteryLayout(position: BatteryPercentPosition, changes: Map<String, String>) {
+        if (position != settings.batteryPercentPosition || changes.isEmpty()) return
+        val values = settings.batteryLayout.entries(position).toMap() + changes
+        settings = settings.copy(batteryLayout = BatteryRingLayout.of(position, values::get))
+        PrefsBridge.writeBatteryLayoutFromUi(context, changes)
     }
 
     fun setDisableRearScreenCover(value: Boolean) {
@@ -298,15 +322,16 @@ internal class HomeController(
     }
 
     fun setMusicWidgetWhitelistPackages(packages: String) {
+        if (packages == settings.musicWidgetWhitelistPackages) return
         settings = settings.copy(musicWidgetWhitelistPackages = packages)
         PrefsBridge.writeMusicWidgetWhitelistPackagesFromUi(context, packages)
-        musicWidgetWhitelistDirty = true
+        musicWidgetWhitelistDirty.value = true
     }
 
     /** 选择期间不逐项重启背屏中心，离开选择页后统一重启一次。 */
     fun onMusicWidgetWhitelistPickerClosed() {
-        if (!musicWidgetWhitelistDirty) return
-        musicWidgetWhitelistDirty = false
+        if (!musicWidgetWhitelistDirty.value) return
+        musicWidgetWhitelistDirty.value = false
         restart(Constants.TARGET_PACKAGE)
     }
 
@@ -437,6 +462,8 @@ internal class HomeController(
     private suspend fun applyRestoreEffects(effects: RestoreEffects, restored: HomeSettings) {
         if (effects.syncRearScreenOffTimeout) RearScreenTimeoutSync.apply(restored.rearScreenOffTimeout)
         effects.batteryRingSwitches.forEach { (key, value) -> HostSync.batteryRing(context, key, value) }
+        if (effects.refreshRingLayout) HostSync.ringLayout(context)
+        if (effects.refreshNotifications) RearPanelData.changed(context)
         if (effects.syncAutoWallpaper) HostSync.autoWallpaper(context, restored.autoWallpaperInterval)
         if (effects.reloadRearWidgets) RearWidgetSelection.reload(context)
         effects.lyricSwitches.forEach { (key, value) -> HostSync.rearLyric(context, key, value) }
@@ -465,8 +492,8 @@ internal class HomeController(
         value: Boolean,
         write: (Context, Boolean) -> Boolean,
         update: RearMediaSwitches.() -> RearMediaSwitches,
-    ) = commit(
-        SaveGroup.REAR_LYRIC,
+    ) = commitMedia(
+        key,
         update = { copy(rearMedia = rearMedia.update()) },
         write = { write(context, value) },
         notifyHost = { HostSync.rearLyric(context, key, value) },
@@ -477,12 +504,52 @@ internal class HomeController(
         value: String,
         write: (Context, String) -> Boolean,
         update: RearMediaSwitches.() -> RearMediaSwitches,
-    ) = commit(
-        SaveGroup.REAR_LYRIC,
+    ) = commitMedia(
+        key,
         update = { copy(rearMedia = rearMedia.update()) },
         write = { write(context, value) },
         notifyHost = { HostSync.rearLyric(context, key, value) },
     )
+
+    fun editLyricStyle(change: LyricStyle.() -> LyricStyle) {
+        val encoded = LyricStyle.encode(LyricStyle.decode(settings.lyricStyle).change())
+        if (encoded == settings.lyricStyle) return
+        commitMedia(Constants.KEY_REAR_LYRIC_STYLE, { copy(lyricStyle = encoded) },
+            { PrefsBridge.writeRearLyricStyleFromUi(context, encoded) },
+            { HostSync.rearLyric(context, Constants.KEY_REAR_LYRIC_STYLE, encoded) })
+    }
+
+    fun editLyricApp(name: String, change: LyricAppSetting.() -> LyricAppSetting) {
+        val apps = LyricAppSettings.decode(settings.lyricApps)
+        val current = apps[name] ?: return
+        saveLyricApps(LyricAppSettings.with(apps, name, current.change()))
+    }
+
+    fun setLyricPackages(packages: String) {
+        saveLyricApps(LyricAppSettings.withPackages(
+            LyricAppSettings.decode(settings.lyricApps), PackageListCodec.parse(packages)))
+    }
+
+    private fun saveLyricApps(apps: Map<String, LyricAppSetting>) {
+        val encoded = LyricAppSettings.encode(apps)
+        if (encoded == settings.lyricApps) return
+        commitMedia(Constants.KEY_REAR_LYRIC_APPS, { copy(lyricApps = encoded) },
+            { PrefsBridge.writeRearLyricAppsFromUi(context, encoded) },
+            { HostSync.rearLyric(context, Constants.KEY_REAR_LYRIC_APPS, encoded) })
+    }
+
+    private fun commitMedia(
+        key: String,
+        update: HomeSettings.() -> HomeSettings,
+        write: () -> Boolean,
+        notifyHost: () -> Unit,
+    ) {
+        settings = settings.update()
+        mediaWrites.submit(key, update) {
+            if (withContext(Dispatchers.IO) { write() }) notifyHost()
+            else feedback.show(text(R.string.settings_saved_pending))
+        }
+    }
 
     /**
      * 先更新界面，再在 IO 线程同步提交，成功后通知宿主。提交失败时新值已作为待同步值留在本机，
@@ -515,6 +582,8 @@ internal class HomeController(
     private fun text(id: Int, vararg args: Any?): String = resources().getString(id, *args)
 
     private companion object {
+        // 已接受的保存跨 Activity 重建继续执行。
+        val mediaWrites = OrderedSettingsWrites<HomeSettings>(CoroutineScope(Dispatchers.Main.immediate))
         /** 取色盘写偏好的防抖间隔。 */
         const val ColorWriteDebounceMillis = 300L
 

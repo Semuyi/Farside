@@ -21,16 +21,16 @@ object HomeUiTokens {
     /** 历史名字，等同 [CornerCard]。 */
     val CardCornerRadius = CornerCard
 
-    val AboutHeaderTopPadding = 48.dp
-    val AboutHeaderBottomPadding = 42.dp
-    val AboutLogoSize = 100.dp
+    val AboutHeaderTopPadding = 92.dp
+    val AboutHeaderBottomPadding = 126.dp
+    val AboutLogoSize = 88.dp
 
     val AboutAvatarSize = 30.dp
 
     val AboutAvatarCornerRadius = 20.dp
 
-    val AboutHeaderSpacing = 2.dp
-    val AboutVersionSpacing = 4.dp
+    val AboutHeaderSpacing = 12.dp
+    val AboutVersionSpacing = 5.dp
 
     /** 二级页列表首尾留白：顶栏下方 / 导航栏上方。 */
     val DetailListTopSpacing = 12.dp

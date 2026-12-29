@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -70,7 +72,7 @@ internal fun AppUpdatePage(
     var knownUpdate by remember { mutableStateOf(UpdateChecker.last()) }
     // 最近一次检查失败（断网 / 接口限流）：单独提示，不能混成「已是最新」。
     var checkFailed by remember { mutableStateOf(UpdateChecker.lastCheckFailed) }
-    var showUpdateDialog by remember { mutableStateOf(false) }
+    var showUpdateDialog by rememberSaveable { mutableStateOf(false) }
 
 
     fun checkNow() {
@@ -100,6 +102,9 @@ internal fun AppUpdatePage(
         }
     }
 
+    LaunchedEffect(Unit) {
+        if (showUpdateDialog && knownUpdate == null) checkNow()
+    }
     DetailPageScaffold(
         title = stringResource(R.string.about_update_title),
         onBack = onBack,

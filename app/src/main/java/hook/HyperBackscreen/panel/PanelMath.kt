@@ -76,6 +76,17 @@ internal object PanelLayoutMath {
 
     fun appColumns(availableWidth: Float, minimumCellWidth: Float): Int =
         max(MIN_APP_COLUMNS, (availableWidth / minimumCellWidth).toInt())
+
+    data class HeaderSpacing(val gap: Int, val stacked: Boolean)
+
+    fun headerSpacing(
+        width: Int, labels: Int, brand: Int, tabCount: Int, preferredGap: Int, minimumGap: Int,
+    ): HeaderSpacing {
+        val free = width - labels - brand
+        val stacked = free < minimumGap * tabCount
+        val gap = if (stacked) (width - labels) / (tabCount - 1) else free / tabCount
+        return HeaderSpacing(gap.coerceIn(0, preferredGap), stacked)
+    }
 }
 
 /** 应用区的分组。组件写成「包名/类名」。 */

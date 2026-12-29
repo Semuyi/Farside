@@ -50,6 +50,7 @@ import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.overScrollVertical
 
 /**
  * 启动时的公告弹窗：多条时左右翻页。
@@ -169,7 +170,8 @@ private fun NoticePage(notice: AegisNotice) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .verticalScroll(rememberScrollState()),
+            .overScrollVertical()
+            .verticalScroll(rememberScrollState(), overscrollEffect = null),
     ) {
         if (notice.title.isNotBlank()) {
             Text(

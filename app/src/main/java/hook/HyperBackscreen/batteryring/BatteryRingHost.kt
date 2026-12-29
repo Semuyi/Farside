@@ -76,19 +76,20 @@ object BatteryRingHost {
 
     @JvmStatic
     fun sync(activity: Activity) {
-        setEnabled(activity, PrefsBridge.readEnableBatteryRingForRemote())
+        render(activity, PrefsBridge.readEnableBatteryRingForRemote())
     }
 
     @JvmStatic
     fun setEnabled(activity: Activity, enabled: Boolean) {
+        PrefsBridge.setRemoteBooleanOverride(Constants.KEY_ENABLE_BATTERY_RING, enabled)
+        render(activity, enabled)
+    }
+
+    private fun render(activity: Activity, enabled: Boolean) {
         // 面板保存回调可能在 Activity 已经暂停销毁之后才回来；这时再注册接收器、挂 View 就泄漏了。
-        if (activity.isDestroyed || activity.isFinishing) {
-            PrefsBridge.setRemoteBooleanOverride(Constants.KEY_ENABLE_BATTERY_RING, enabled)
-            return
-        }
+        if (activity.isDestroyed || activity.isFinishing) return
         ensureSyncReceiver(activity)
         removeRing(activity)
-        PrefsBridge.setRemoteBooleanOverride(Constants.KEY_ENABLE_BATTERY_RING, enabled)
         if (!enabled) return
         showEnabled(
             activity = activity,

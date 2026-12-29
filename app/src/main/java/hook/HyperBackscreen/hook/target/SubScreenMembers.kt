@@ -1,9 +1,11 @@
 package hook.HyperBackscreen.hook.target
 
+import android.graphics.Bitmap
 import android.view.MotionEvent
 import java.lang.reflect.Field
 import java.lang.reflect.Method
 import java.lang.reflect.Modifier
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.function.Consumer
 
 /**
@@ -15,6 +17,35 @@ internal object SubScreenMembers {
 
     /** 长按手势类的三个入口。 */
     class LongPress(val gate: Method, val touch: Method, val run: Method)
+
+    class StickyNotes(
+        val items: Field,
+        val snapshot: Method,
+        val receive: Method,
+        val commit: Method,
+        val assistantCommit: Method?,
+    )
+
+    @JvmStatic
+    fun stickyNotes(owner: Class<*>): StickyNotes? {
+        val items = TargetMembers.uniqueFieldOfType(owner, ArrayList::class.java) ?: return null
+        val snapshot = TargetMembers.uniqueMethod(owner, ArrayList::class.java) ?: return null
+        val receive = TargetMembers.uniqueMethodReturning(owner, Boolean::class.javaPrimitiveType!!, 2, String::class.java)
+            ?: return null
+        if (receive.parameterTypes[1] != String::class.java) return null
+        val entry = receive.parameterTypes[0]
+        val commit = TargetMembers.uniqueMethod(owner, Void.TYPE, entry, Integer.TYPE, Bitmap::class.java)
+            ?: return null
+        val assistantCommit = owner.declaredMethods.singleOrNull { method ->
+            val args = method.parameterTypes
+            !Modifier.isStatic(method.modifiers) && method.returnType == Void.TYPE && args.size == 6 &&
+                args[0] == entry && args[1] == Integer.TYPE && args[2] == Bitmap::class.java &&
+                args[3] == AtomicBoolean::class.java && args[4] == Integer.TYPE && args[5].isInterface
+        }
+        if (listOf(receive, commit, snapshot).any { Modifier.isStatic(it.modifiers) }) return null
+        return StickyNotes(accessible(items), accessible(snapshot), accessible(receive), accessible(commit),
+            assistantCommit?.let(::accessible))
+    }
 
     /** 应用卡列表管理器的成员。 */
     class AppList(

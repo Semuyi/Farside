@@ -4,6 +4,11 @@ import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
 import android.content.ComponentName
 import android.content.Context
+import android.content.pm.PackageManager
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.key
+import top.yukonga.miuix.kmp.basic.TextButton
 import android.graphics.drawable.Drawable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.size
@@ -98,28 +103,82 @@ private class WidgetOption(
 
 private const val PREVIEW_SIZE_PX = 144
 
-private fun loadOptions(context: Context, filter: (AppWidgetProviderInfo) -> Boolean): List<WidgetOption> {
+private data class WidgetCatalog(
+    val options: List<WidgetOption> = emptyList(),
+    val unavailable: Set<String> = emptySet(),
+    val uninstalled: Set<String> = emptySet(),
+    val failed: Boolean = false,
+)
+
+internal fun widgetSourceLabel(label: String, packageName: String, ambiguous: Boolean): String =
+    if (ambiguous) "$label · $packageName" else label
+
+private fun loadOptions(context: Context, wanted: Set<String>?): WidgetCatalog {
+    if (wanted != null && wanted.isEmpty()) return WidgetCatalog()
     val pm = context.packageManager
     val density = context.resources.displayMetrics.density
-    return AppWidgetManager.getInstance(context).installedProviders
-        .asSequence()
-        .filter(filter)
-        .mapNotNull { info ->
-            runCatching {
+    val providers = try {
+        AppWidgetManager.getInstance(context).installedProviders
+    } catch (_: RuntimeException) {
+        return WidgetCatalog(failed = true)
+    }
+    val unavailable = mutableSetOf<String>()
+    val uninstalled = mutableSetOf<String>()
+    val options = providers.mapNotNull { info ->
+            val component = info.provider ?: return@mapNotNull null
+            val flat = component.flattenToString()
+            if (wanted != null && flat !in wanted) return@mapNotNull null
+            if (wanted == null && !canPlaceOnRear(info)) return@mapNotNull null
+            try {
                 val appLabel = pm.getApplicationLabel(pm.getApplicationInfo(info.provider.packageName, 0)).toString()
-                val drawable: Drawable? = info.loadPreviewImage(context, 0) ?: info.loadIcon(context, 0)
+                val drawable = runCatching { info.loadPreviewImage(context, 0) ?: info.loadIcon(context, 0) }.getOrNull()
                 WidgetOption(
-                    component = info.provider,
+                    component = component,
                     label = info.loadLabel(pm),
                     appLabel = appLabel,
                     cellsWide = cells(info.targetCellWidth, info.minWidth / density),
                     cellsHigh = cells(info.targetCellHeight, info.minHeight / density),
                     preview = drawable?.let { scaledBitmap(it) },
                 )
-            }.getOrNull()
+            } catch (_: Exception) {
+                unavailable.add(flat)
+                null
+            }
         }
+        .distinctBy { it.component }
         .sortedWith(compareBy({ it.appLabel }, { it.label }))
-        .toList()
+    val found = options.mapTo(hashSetOf()) { it.component.flattenToString() }
+    for (flat in wanted.orEmpty() - found - unavailable) {
+        val component = ComponentName.unflattenFromString(flat)
+        try {
+            if (component != null) pm.getApplicationInfo(component.packageName, 0)
+            unavailable.add(flat)
+        } catch (_: PackageManager.NameNotFoundException) {
+            uninstalled.add(flat)
+        } catch (_: RuntimeException) {
+            unavailable.add(flat)
+        }
+    }
+    return WidgetCatalog(options, unavailable, uninstalled)
+}
+
+@Composable
+private fun widgetCatalog(wanted: Set<String>?, attempt: Int): WidgetCatalog? {
+    val context = LocalContext.current
+    return key(context, wanted, attempt) {
+        val result by produceState<WidgetCatalog?>(null) {
+            value = withContext(Dispatchers.IO) { loadOptions(context, wanted) }
+        }
+        result
+    }
+}
+
+@Composable
+private fun WidgetRetry(catalog: WidgetCatalog, retry: () -> Unit) {
+    BasicComponent(
+        summary = stringResource(if (catalog.failed) R.string.rear_widgets_failed else R.string.rear_widgets_partial),
+        endActions = { TextButton(text = stringResource(R.string.common_retry), onClick = retry) },
+    )
 }
 
 private fun cells(target: Int, minDp: Float): Int =
@@ -167,13 +226,9 @@ internal fun RearWidgetSettings(onAddClick: () -> Unit) {
     val context = LocalContext.current
     val selected by remember(context) { RearWidgetSelection.flow(context) }.collectAsState()
     val current = selected.orEmpty()
-    val options by produceState<Map<String, WidgetOption>?>(null, current) {
-        value = withContext(Dispatchers.IO) {
-            val wanted = current.toSet()
-            loadOptions(context) { it.provider.flattenToString() in wanted }
-                .associateBy { it.component.flattenToString() }
-        }
-    }
+    var attempt by remember { mutableIntStateOf(0) }
+    val catalog = widgetCatalog(current.toSet(), attempt)
+    val options = catalog?.options?.associateBy { it.component.flattenToString() }
     SectionTitle(
         text = stringResource(R.string.rear_widgets_title),
         modifier = Modifier.searchAnchor(SearchTarget.REAR_WIDGETS),
@@ -181,13 +236,19 @@ internal fun RearWidgetSettings(onAddClick: () -> Unit) {
     CardBlock(pressFeedbackType = PressFeedbackType.None) {
         if (current.isEmpty()) {
             BasicComponent(summary = stringResource(R.string.rear_widgets_empty))
+        } else if (catalog != null && (catalog.failed || catalog.unavailable.isNotEmpty())) {
+            WidgetRetry(catalog) { attempt++ }
         }
         current.forEach { flat ->
             val option = options?.get(flat)
             BasicComponent(
                 title = option?.label ?: flat.substringAfterLast('.'),
                 summary = option?.let { sizeSummary(it) }
-                    ?: if (options != null) stringResource(R.string.rear_widgets_uninstalled) else null,
+                    ?: when {
+                        catalog == null -> stringResource(R.string.rear_widgets_loading)
+                        flat in catalog.uninstalled -> stringResource(R.string.rear_widgets_uninstalled)
+                        else -> stringResource(R.string.rear_widgets_unavailable)
+                    },
                 startAction = { WidgetPreview(option?.preview) },
                 endActions = {
                     // 卡片是不透明底，行尾操作用 miuix 普通 IconButton。
@@ -222,18 +283,24 @@ private fun sizeSummary(option: WidgetOption): String =
 internal fun RearWidgetPickerPage(onBack: () -> Unit) {
     val context = LocalContext.current
     val selected by remember(context) { RearWidgetSelection.flow(context) }.collectAsState()
-    val options by produceState<List<WidgetOption>?>(null) {
-        value = withContext(Dispatchers.IO) { loadOptions(context, ::canPlaceOnRear) }
-    }
+    var attempt by remember { mutableIntStateOf(0) }
+    val catalog = widgetCatalog(null, attempt)
+    val options = catalog?.options
     val queryState = rememberTextFieldState()
     val query = queryState.text.toString()
     val groups = remember(options, query) {
-        options?.let { all -> filterOptions(all, query).groupBy { it.appLabel } }
+        options?.let { all -> filterOptions(all, query).groupBy { it.component.packageName } }
+    }
+    val duplicates = remember(options) {
+        options.orEmpty().groupBy { it.appLabel }.filterValues { entries ->
+            entries.map { it.component.packageName }.distinct().size > 1
+        }.keys
     }
     DetailPageScaffold(
         title = stringResource(R.string.rear_widgets_add),
         onBack = onBack,
         topSpacing = 0.dp,
+        filterKey = query,
         // 搜索框固定在顶栏玻璃里，小部件列表从它下面滑过。
         topBarBottom = {
             TopBarSearchField(
@@ -243,22 +310,31 @@ internal fun RearWidgetPickerPage(onBack: () -> Unit) {
         },
     ) {
         val loaded = groups
-        if (loaded == null) {
+        if (loaded == null || catalog == null) {
             item(key = "loading") {
                 BasicComponent(summary = stringResource(R.string.rear_widgets_loading))
             }
             return@DetailPageScaffold
         }
-        if (loaded.isEmpty()) {
+        if (catalog.failed || catalog.unavailable.isNotEmpty()) {
+            item(key = "retry") { WidgetRetry(catalog) { attempt++ } }
+            if (catalog.failed) return@DetailPageScaffold
+            items(catalog.unavailable.size, key = { "unavailable_" + catalog.unavailable.elementAt(it) }) { index ->
+                BasicComponent(title = catalog.unavailable.elementAt(index),
+                    summary = stringResource(R.string.rear_widgets_unavailable))
+            }
+        }
+        if (loaded.isEmpty() && (query.isNotBlank() || catalog.unavailable.isEmpty())) {
             item(key = "empty") {
                 BasicComponent(summary = stringResource(R.string.rear_widgets_search_empty))
             }
         }
         loaded.forEach { (app, options) ->
             item(key = "app_$app") {
-                SectionTitle(text = app)
+                val label = options.first().appLabel
+                SectionTitle(text = widgetSourceLabel(label, app, label in duplicates))
                 CardBlock(pressFeedbackType = PressFeedbackType.None) {
-                    options.forEach { option ->
+                    options.forEach { option -> key(option.component.flattenToString()) {
                         val flat = option.component.flattenToString()
                         val added = flat in selected.orEmpty()
                         BasicComponent(
@@ -274,7 +350,7 @@ internal fun RearWidgetPickerPage(onBack: () -> Unit) {
                                 if (RearWidgetSelection.add(context, option.component)) onBack()
                             }
                         )
-                    }
+                    } }
                 }
             }
         }

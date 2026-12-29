@@ -67,9 +67,11 @@ internal class HostDex(apk: File) {
         }
         .map { it.name }
 
-    /** [owner] 里用到字符串常量 [string]（整个常量相等）的方法，写成「返回类型(参数类型)」。 */
-    fun signaturesUsing(owner: String, string: String): List<String> = methods(owner)
+    /** [owner] 里用到完整字符串常量 [string] 的方法。 */
+    fun methodsUsing(owner: String, string: String): List<Method> = methods(owner)
         .filter { string in strings(it) }
+
+    fun signaturesUsing(owner: String, string: String): List<String> = methodsUsing(owner, string)
         .map { method ->
             javaName(method.returnType) + method.parameterTypes.joinToString(",", "(", ")") { javaName(it.toString()) }
         }

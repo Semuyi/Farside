@@ -20,6 +20,7 @@ import android.os.BatteryManager
 import android.view.View
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.LinearInterpolator
+import androidx.core.graphics.withTranslation
 import hook.HyperBackscreen.rearmusic.HostMiPalette
 import hook.HyperBackscreen.rearmusic.RearMusicAccent
 
@@ -39,7 +40,9 @@ internal class BatteryRingView(
         strokeJoin = Paint.Join.ROUND
     }
     // 绘制轨道按样式定：连体轮廓一条，上下双环两条。各段长度只量一次。
-    private val ringPaths = geometry.ringPaths(layout.ringStyle, layout.ringScalePercent)
+    private val lenses = if (layout.ringStyle == BatteryRingStyle.INFO) LensRenderer(geometry, layout) else null
+    private val sources = if (lenses != null) LensSources(this, layout.lenses) else null
+    private val ringPaths = if (lenses == null) geometry.ringPaths(layout.ringStyle, layout.ringScalePercent) else emptyList()
     private val ringMeasures = ringPaths.map { PathMeasure(it, true) }
     private val ringLengths = ringMeasures.map { it.length }
     /** 每条轨道的外框，渐变按它从左上铺到右下。 */
@@ -134,9 +137,11 @@ internal class BatteryRingView(
             battery?.let(::update)
         }
         updateAodShift()
+        updateSources()
     }
 
     override fun onDetachedFromWindow() {
+        sources?.stop()
         animator?.cancel()
         animator = null
         colorAnimator?.cancel()
@@ -161,6 +166,13 @@ internal class BatteryRingView(
         }
         updateSweep()
         updateAodShift()
+        updateSources()
+    }
+
+    private fun updateSources() {
+        if (isAttachedToWindow && windowVisibility == VISIBLE && (!inAod || layout.aodVisible)) {
+            sources?.start(inAod)
+        } else sources?.stop()
     }
 
     /**
@@ -187,6 +199,7 @@ internal class BatteryRingView(
         animateAod(aod)
         updateSweep()
         updateAodShift()
+        updateSources()
         invalidate()
     }
 
@@ -262,13 +275,16 @@ internal class BatteryRingView(
     }
 
     private fun update(intent: Intent) {
+        val plug = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0)
         val next = preview ?: BatteryRingState.from(
             intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1),
             intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1),
             intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1),
-            intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0,
+            plug != 0,
             layout.lowThresholdPercent,
         )
+        sources?.onBattery(next?.charging == true, intent.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0),
+            plug and (BatteryManager.BATTERY_PLUGGED_USB or BatteryManager.BATTERY_PLUGGED_AC) != 0)
         if (next == state) return
         val previous = state
         state = next
@@ -294,7 +310,8 @@ internal class BatteryRingView(
 
     private fun updateSweep() {
         // 进 AOD 的过渡期间流光继续跑、随过渡淡出，过渡走完才停。
-        val shouldRun = layout.chargeSweepEnabled && state?.charging == true && (!inAod || aodAmount < 1f) &&
+        val shouldRun = layout.chargeSweepEnabled && (lenses == null || LensMetric.BATTERY in layout.lenses) &&
+            state?.charging == true && (!inAod || aodAmount < 1f) &&
             isAttachedToWindow && windowVisibility == VISIBLE
         if (shouldRun && sweepAnimator == null) {
             sweepAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
@@ -388,10 +405,9 @@ internal class BatteryRingView(
         if (aodAmount >= 1f && !layout.aodVisible) return
         if (aodAmount > 0f) {
             val (dx, dy) = BatteryRingAod.shift(aodShiftStep)
-            canvas.save()
-            canvas.translate(dx * aodAmount, dy * aodAmount)
-            drawRing(canvas, current)
-            canvas.restore()
+            canvas.withTranslation(dx * aodAmount, dy * aodAmount) {
+                drawRing(this, current)
+            }
         } else {
             drawRing(canvas, current)
         }
@@ -412,6 +428,12 @@ internal class BatteryRingView(
         val awakeColors = animatedColors(
             ringColors(stateColor, cardColors, musicAccent, layout.musicColor, layout.musicColorWhileCharging, current),
         )
+        if (lenses != null && sources != null) {
+            lenses.draw(canvas, sources.data, displayedPercent,
+                awakeColors.copy(text = percentOverrides.resolve(current, awakeColors.text)),
+                cardColors ?: musicAccent, if (sweepAnimator != null) sweepPhase else null, aod)
+            return
+        }
         // 「AOD 显示电量环」关着时，进 AOD 的过渡里整个淡出。
         val visibility = if (layout.aodVisible) 1f else 1f - aod
         val frameColors = awakeColors.map {

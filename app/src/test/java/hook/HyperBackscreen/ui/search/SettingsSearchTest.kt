@@ -25,12 +25,33 @@ class SettingsSearchTest {
         assertEquals(emptyList<String>(), keys("   "))
     }
 
+    @Test fun stickyNotesMatchTheSystemNameAndCommonSearchTerms() {
+        val target = SearchTarget.REMOVE_STICKY_NOTE_LIMIT
+        assertEquals(listOf(HomeRoute.RearContent), target.path)
+        val notes = SearchDocument(target, "移除便利贴数量限制", null, listOf("背屏内容"), target.aliases)
+        for (query in listOf("便利贴", "背屏便签", "便笺 数量", "背屏便利贴", "Sticky Notes")) {
+            assertEquals(listOf(notes), SettingsSearchMatcher.search(listOf(notes), query))
+        }
+    }
+
     @Test fun titlePrefixRanksFirstThenTitleThenSummaryOrPath() {
         // 「歌词字号」以「歌词」开头排第一；另外两条标题包含「歌词」，按索引顺序。
         assertEquals(listOf("size", "lyric_aod", "lyric"), keys("歌词"))
         // 只在路径里出现的排在标题命中之后。
         assertEquals(listOf("size"), keys("歌词显示"))
         assertEquals(listOf("lyric_aod"), keys("耗电"))
+    }
+
+    @Test fun rearSettingsAreReachableFromCommonTerms() {
+        val docs = mapOf(SearchTarget.CALL_BUTTONS to "修复背屏通话按键",
+            SearchTarget.NOTIFICATIONS to "背屏通知中心", SearchTarget.BATTERY_RING to "背屏信息环")
+            .map { (target, name) -> SearchDocument(target, name, null, listOf("功能"), target.aliases) }
+        for ((query, target) in mapOf(
+            "来电" to SearchTarget.CALL_BUTTONS, "免提" to SearchTarget.CALL_BUTTONS,
+            "通知使用权" to SearchTarget.NOTIFICATIONS, "快捷回复" to SearchTarget.NOTIFICATIONS,
+            "电量环" to SearchTarget.BATTERY_RING, "双镜头" to SearchTarget.BATTERY_RING,
+            "USB 功率" to SearchTarget.BATTERY_RING, "当日步数" to SearchTarget.BATTERY_RING,
+        )) assertEquals(query, listOf(target), SettingsSearchMatcher.search(docs, query).map { it.key })
     }
 
     @Test fun everyWordMustMatchAndCaseIsIgnored() {

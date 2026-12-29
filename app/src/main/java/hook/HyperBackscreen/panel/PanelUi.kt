@@ -61,13 +61,12 @@ internal fun View.addPressFeedback() {
     }
 }
 
-/** 在标签行的提示文字里显示 [message] 几秒。 */
+/** 在标签下方显示 [message] 几秒。 */
 internal fun showPanelStatus(status: TextView, message: String) {
     status.text = message
     status.visibility = View.VISIBLE
     status.removeCallbacks(status.tag as? Runnable)
-    // INVISIBLE 保留占位：提示行在标签行中间占满剩余宽度，模块标识才能一直贴在最右边。
-    val hide = Runnable { status.visibility = View.INVISIBLE }
+    val hide = Runnable { status.visibility = View.GONE }
     status.tag = hide
     status.postDelayed(hide, STATUS_VISIBLE_MS)
 }

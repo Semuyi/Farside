@@ -174,6 +174,7 @@ internal fun RearDesktopPage(onBack: () -> Unit) {
             primaryText = stringResource(R.string.rear_display_reset_action),
             primaryColors = GlassDialogButtonDefaults.buttonColors(GlassDialogButtonRole.Destructive),
             onPrimary = {
+                if (!showResetConfirm) return@DialogButtonRow
                 showResetConfirm = false
                 if (!resetting) {
                     resetting = true

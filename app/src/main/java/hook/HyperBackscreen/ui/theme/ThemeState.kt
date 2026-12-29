@@ -130,7 +130,8 @@ internal val LocalThemeState = staticCompositionLocalOf<ThemeState?> { null }
 /** 顶栏是否用毛玻璃；没有 [ThemeState]（预览等场景）时按默认开启。 */
 internal val currentTopBarBlur: Boolean
     @Composable
-    get() = LocalThemeState.current?.topBarBlur ?: true
+    get() = (LocalThemeState.current?.topBarBlur ?: true) &&
+        top.yukonga.miuix.kmp.material.isRuntimeShaderSupported()
 
 /** 强调色选项：与 KernelSU 的 keyColorOptions 相同的 15 种颜色。 */
 internal class KeyColorOption(val argb: Int, @StringRes val labelRes: Int)
@@ -159,6 +160,12 @@ internal val ThemePaletteStyle.supportsSpec2025: Boolean
         this == ThemePaletteStyle.Neutral ||
         this == ThemePaletteStyle.Vibrant ||
         this == ThemePaletteStyle.Expressive
+
+internal fun ThemePaletteStyle.effectiveSpecYear(saved: ThemeColorSpec): Int = when {
+    this == ThemePaletteStyle.Cmf -> 2026
+    supportsSpec2025 && saved == ThemeColorSpec.Spec2025 -> 2025
+    else -> 2021
+}
 
 @get:StringRes
 internal val ThemePaletteStyle.labelRes: Int

@@ -292,6 +292,7 @@ internal object FeedbackLogExporter {
         appendLine("enable_battery_ring=${PrefsBridge.readEnableBatteryRingForUi(context)}")
         appendLine("battery_percent_position=${PrefsBridge.readBatteryPercentPositionForUi(context)}")
         appendLine("remove_app_card_limit=${PrefsBridge.readRemoveAppCardLimitForUi(context)}")
+        appendLine("remove_sticky_note_limit=${PrefsBridge.readRemoveStickyNoteLimitForUi(context)}")
         appendLine("fix_rear_screen_apply=${PrefsBridge.readFixRearScreenApplyForUi(context)}")
         appendLine("face_enrollment_compat=${PrefsBridge.readFaceEnrollmentCompatForUi(context)}")
         appendLine("disable_rear_screen_cover=${PrefsBridge.readDisableRearScreenCoverForUi(context)}")

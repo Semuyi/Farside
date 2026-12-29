@@ -16,40 +16,37 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Space
 import android.widget.TextView
+import androidx.core.graphics.createBitmap
 import hook.HyperBackscreen.BuildConfig
+import hook.HyperBackscreen.bridge.PrefsBridge
 import hook.HyperBackscreen.common.Constants
 
-/** 面板顶部一行：左边「应用 / 设置」两个标签，最右边是模块标识，中间是靠右显示的提示文字。 */
-internal class PanelHeader(context: Context, private val palette: PanelPalette, strings: PanelStrings, safeLeft: Int) {
+/** 顶栏右侧显示模块标识，临时操作提示显示在标签下方。 */
+internal class PanelHeader(context: Context, private val palette: PanelPalette, strings: PanelStrings,
+    safeLeft: Int, showNotices: Boolean = false) {
     val status = TextView(context).apply {
         textSize = PANEL_VALUE_TEXT_SP
         setTextColor(palette.error)
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
         gravity = Gravity.END or Gravity.CENTER_VERTICAL
-        visibility = View.INVISIBLE
+        visibility = View.GONE
     }
     val appsTab = tabLabel(context, strings.tabApps)
+    val noticesTab = tabLabel(context, strings.tabNotices)
     val settingsTab = tabLabel(context, strings.tabSettings)
     val view = LinearLayout(context).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
+        orientation = LinearLayout.VERTICAL
         setPadding(safeLeft + context.dpPx(12), context.dpPx(8), context.dpPx(12), 0)
-        addView(appsTab)
-        addView(settingsTab, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-        ).apply { marginStart = context.dpPx(16) })
-        addView(status, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-            marginStart = context.dpPx(12)
-            marginEnd = context.dpPx(12)
-        })
-        addView(brandLabel(context))
+        val tabs = listOfNotNull(appsTab, noticesTab.takeIf { showNotices }, settingsTab)
+        addView(HeaderRow(context, tabs, brandLabel(context)))
+        addView(status)
     }
 
-    fun select(apps: Boolean) {
+    fun select(apps: Boolean, notices: Boolean = false) {
         styleTab(appsTab, apps)
-        styleTab(settingsTab, !apps)
+        styleTab(noticesTab, notices)
+        styleTab(settingsTab, !apps && !notices)
     }
 
     private fun tabLabel(context: Context, label: String) = TextView(context).apply {
@@ -69,7 +66,50 @@ internal class PanelHeader(context: Context, private val palette: PanelPalette, 
         tab.setTypeface(Typeface.DEFAULT, if (selected) Typeface.BOLD else Typeface.NORMAL)
     }
 
-    /** 模块标识：模块图标 + 名称。 */
+    /** 按标签与图标的实际宽度安排间距，字号较大时把标签移到下一行。 */
+    private class HeaderRow(
+        context: Context,
+        private val tabs: List<TextView>,
+        private val brand: LinearLayout,
+    ) : ViewGroup(context) {
+        private val gap = context.dpPx(if (tabs.size == 3) 12 else 16)
+        private val minimumGap = context.dpPx(8)
+        private var tabGap = gap
+        private var stacked = false
+
+        init {
+            tabs.forEach { addView(it, LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT) }
+            addView(brand, LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
+        }
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            measureChildren(widthMeasureSpec, heightMeasureSpec)
+            val labels = tabs.sumOf { it.measuredWidth }
+            val width = resolveSize(labels + brand.measuredWidth + tabs.size * gap, widthMeasureSpec)
+            val spacing = PanelLayoutMath.headerSpacing(width, labels, brand.measuredWidth, tabs.size, gap, minimumGap)
+            tabGap = spacing.gap
+            stacked = spacing.stacked
+            val tabHeight = tabs.maxOf { it.measuredHeight }
+            val height = if (stacked) tabHeight + brand.measuredHeight else maxOf(tabHeight, brand.measuredHeight)
+            setMeasuredDimension(width, resolveSize(height, heightMeasureSpec))
+        }
+
+        override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+            val brandTop = if (stacked) 0 else (height - brand.measuredHeight) / 2
+            brand.layout(width - brand.measuredWidth, brandTop, width, brandTop + brand.measuredHeight)
+            var x = 0
+            for (tab in tabs) {
+                val y = if (stacked) brand.bottom else (height - tab.measuredHeight) / 2
+                tab.layout(x, y, x + tab.measuredWidth, y + tab.measuredHeight)
+                x = tab.right + tabGap
+            }
+            if (BuildConfig.DEBUG && changed && isAttachedToWindow) {
+                Log.d(Constants.LOG_TAG, "Panel header: tabs=${tabs.size} tabsEnd=${tabs.last().right} " +
+                    "brandStart=${brand.left} brandEnd=${brand.right} icon=${brand.childCount == 2} stacked=$stacked")
+            }
+        }
+    }
+
     private fun brandLabel(context: Context) = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
@@ -96,7 +136,7 @@ internal class PanelHeader(context: Context, private val palette: PanelPalette, 
 }
 
 /**
- * 设置页内容：系统开关与模块设置各自成组，卡片按两列排列；失败原因显示在标签行的 [status]。
+ * 系统开关与模块设置各自成组，卡片按两列排列。失败原因显示在顶栏的 [status]。
  *
  * 背屏离眼睛远，整张卡片都是点击区；每行高度至少 [ROW_HEIGHT_DP]，标题和取值完整显示，
  * 超出一屏的卡片上下滑动查看。[session] 为 null 时用于离屏预览：卡片不响应点击，
@@ -160,12 +200,14 @@ internal class PanelSettingsPage(
 }
 
 /**
- * 打开后的面板内容：顶部是 [PanelHeader]，下面是应用区与设置页，默认显示应用区。
+ * [PanelHeader] 下默认显示应用区，通知页仅在用户启用后创建。
  * 设置页可上下滑动，与预览图用同一套绘制。
  */
 internal class PanelTabs(session: PanelSession, palette: PanelPalette, strings: PanelStrings, safeLeft: Int) {
     private val context = session.activity
-    private val header = PanelHeader(context, palette, strings, safeLeft)
+    private val showNotices = runCatching { PrefsBridge.readRearNotificationsForRemote() }.getOrDefault(false)
+    private val header = PanelHeader(context, palette, strings, safeLeft, showNotices)
+    private val notices = if (showNotices) PanelNoticePage(session, palette, strings, safeLeft) else null
     private val apps = PanelAppsPage(session, palette, strings, safeLeft, header.status)
     private val settings = ScrollView(context).apply {
         isVerticalScrollBarEnabled = false
@@ -182,28 +224,35 @@ internal class PanelTabs(session: PanelSession, palette: PanelPalette, strings: 
         addView(header.view, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         addView(FrameLayout(context).apply {
             addView(apps.view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            notices?.let { addView(it.view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)) }
             addView(settings, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
     }
 
     init {
         header.appsTab.setOnClickListener { select(apps = true) }
+        header.noticesTab.setOnClickListener { select(apps = false, showMessages = true) }
         header.settingsTab.setOnClickListener { select(apps = false) }
         select(apps = true)
         apps.load()
     }
 
-    private fun select(apps: Boolean) {
+    fun hideNotices() {
+        if (notices?.view?.visibility == View.VISIBLE) select(apps = true)
+    }
+
+    private fun select(apps: Boolean, showMessages: Boolean = false) {
         this.apps.view.visibility = if (apps) View.VISIBLE else View.GONE
-        settings.visibility = if (apps) View.GONE else View.VISIBLE
-        header.select(apps)
+        settings.visibility = if (apps || showMessages) View.GONE else View.VISIBLE
+        notices?.setVisible(showMessages)
+        header.select(apps, showMessages)
     }
 }
 
 /** 宿主「我的应用卡」列表里的面板缩略图。 */
 internal object PanelPreview {
     /** 改了预览图排版时加一，已导出的旧预览图会重画。 */
-    private const val LAYOUT_REVISION = 4
+    private const val LAYOUT_REVISION = 6
 
     /**
      * 按真实面板的样子画设置页：语言跟随系统、颜色按 [dark]、各卡片显示当前真实取值。
@@ -217,7 +266,8 @@ internal object PanelPreview {
         val palette = PanelPalette.of(dark)
         val strings = PanelStrings(rear, allowModuleResources = true)
         val safeLeft = PanelLayoutMath.KNOWN_SAFE_LEFT_PX
-        val header = PanelHeader(rear, palette, strings, safeLeft).apply { select(apps = false) }
+        val notices = runCatching { PrefsBridge.readRearNotificationsForRemote() }.getOrDefault(false)
+        val header = PanelHeader(rear, palette, strings, safeLeft, notices).apply { select(apps = false) }
         val frame = LinearLayout(rear).apply {
             orientation = LinearLayout.VERTICAL
             background = panelBackground(rear, palette)
@@ -229,7 +279,7 @@ internal object PanelPreview {
             View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY),
         )
         frame.layout(0, 0, width, height)
-        Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { frame.draw(Canvas(it)) }
+        createBitmap(width, height).also { frame.draw(Canvas(it)) }
     } catch (t: Throwable) {
         Log.w(Constants.LOG_TAG, "Panel preview render failed", t)
         null
@@ -245,6 +295,7 @@ internal object PanelPreview {
         buildString {
             append(BuildConfig.VERSION_CODE).append('|')
             append(LAYOUT_REVISION).append('|')
+            append(PrefsBridge.readRearNotificationsForRemote()).append('|')
             append(context.resources.configuration.locales.toLanguageTags()).append('|')
             for (spec in PanelTileSpecs.all(strings)) {
                 append(spec.title).append('=')

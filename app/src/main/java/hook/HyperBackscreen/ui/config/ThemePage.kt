@@ -27,6 +27,7 @@ import hook.HyperBackscreen.ui.theme.ThemeState
 import hook.HyperBackscreen.ui.theme.keyColorOptions
 import hook.HyperBackscreen.ui.theme.labelRes
 import hook.HyperBackscreen.ui.theme.supportsSpec2025
+import hook.HyperBackscreen.ui.theme.effectiveSpecYear
 import hook.HyperBackscreen.ui.util.ThemePrefs
 import top.yukonga.miuix.kmp.basic.SliderDefaults
 import top.yukonga.miuix.kmp.preference.SliderPreference
@@ -122,23 +123,21 @@ private fun ColorCard(state: ThemeState) {
                     } else null,
                     onSelectedIndexChange = { index -> state.updatePaletteStyle(styles[index]) },
                 )
-                AnimatedPreferenceVisibility(visible = state.paletteStyle != ThemePaletteStyle.Cmf) {
-                    val specs = ThemeColorSpec.entries
-                    val downgraded = state.colorSpec == ThemeColorSpec.Spec2025 &&
-                        !state.paletteStyle.supportsSpec2025
-                    AppDropdownPreference(
-                        items = specs.map {
-                            stringResource(
-                                if (it == ThemeColorSpec.Spec2025) R.string.theme_color_spec_2025
-                                else R.string.theme_color_spec_2021
-                            )
-                        },
-                        selectedIndex = specs.indexOf(state.colorSpec).coerceAtLeast(0),
-                        title = stringResource(R.string.theme_color_spec_title),
-                        summary = if (downgraded) stringResource(R.string.theme_color_spec_downgraded) else null,
-                        onSelectedIndexChange = { index -> state.updateColorSpec(specs[index]) },
-                    )
-                }
+                val year = state.paletteStyle.effectiveSpecYear(state.colorSpec)
+                val selectable = state.paletteStyle.supportsSpec2025
+                AppDropdownPreference(
+                    items = if (year == 2026) listOf(stringResource(R.string.theme_color_spec_2026))
+                        else listOf(stringResource(R.string.theme_color_spec_2021), stringResource(R.string.theme_color_spec_2025)),
+                    selectedIndex = if (year == 2025) 1 else 0,
+                    title = stringResource(R.string.theme_color_spec_title),
+                    enabled = selectable,
+                    summary = if (!selectable && year == 2021) stringResource(R.string.theme_color_spec_downgraded) else null,
+                    onSelectedIndexChange = { index ->
+                        if (state.paletteStyle.supportsSpec2025) {
+                            state.updateColorSpec(if (index == 1) ThemeColorSpec.Spec2025 else ThemeColorSpec.Spec2021)
+                        }
+                    },
+                )
             }
         }
     }

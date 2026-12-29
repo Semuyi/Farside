@@ -33,6 +33,8 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.runtime.remember
 import android.content.Context
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import hook.HyperBackscreen.ui.theme.HomeUiTokens
 import hook.HyperBackscreen.R
@@ -176,7 +178,9 @@ internal fun ColumnScope.CollapsibleFunctionGroup(
         null
     }
     // BasicComponent 是基础行组件，没有自带尾部箭头，两端插槽完全自控。
+    val description = stringResource(if (expanded) R.string.common_expanded else R.string.common_collapsed)
     BasicComponent(
+        modifier = Modifier.semantics { stateDescription = description },
         title = title,
         startAction = startAction,
         endActions = {

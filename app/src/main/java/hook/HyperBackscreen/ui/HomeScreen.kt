@@ -1,16 +1,24 @@
 package hook.HyperBackscreen.ui
 
-import androidx.compose.ui.platform.LocalDensity
-import hook.HyperBackscreen.ui.components.effect.BgEffectBackground
 import hook.HyperBackscreen.ui.navigation.CardStackNavTransition
 import hook.HyperBackscreen.ui.navigation.HomeNavigationPolicy
 import hook.HyperBackscreen.ui.navigation.HomeRoute
 import hook.HyperBackscreen.ui.components.AppDialog
 import hook.HyperBackscreen.ui.components.LocalScopeRestarter
+import hook.HyperBackscreen.ui.components.Confirmation
 import hook.HyperBackscreen.ui.components.RestartScope
 import hook.HyperBackscreen.ui.components.LocalPageBackdrop
 import hook.HyperBackscreen.ui.config.ThemePage
 import hook.HyperBackscreen.ui.theme.LocalThemeState
+import hook.HyperBackscreen.ui.theme.currentTopBarBlur
+import hook.HyperBackscreen.ui.components.ModalBackground
+import hook.HyperBackscreen.ui.components.LocalModalBackground
+import hook.HyperBackscreen.ui.components.pageBottom
+import hook.HyperBackscreen.ui.components.pageInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.activity.compose.LocalActivity
+import androidx.compose.ui.unit.Dp
 import top.yukonga.miuix.kmp.nav.transition.NavSwipeDirection
 import androidx.compose.ui.platform.LocalLayoutDirection
 import hook.HyperBackscreen.ui.state.HomeController
@@ -18,8 +26,8 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.union
@@ -27,7 +35,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import hook.HyperBackscreen.ui.components.pageOverscroll
-import hook.HyperBackscreen.ui.components.rememberSquircleShape
+import hook.HyperBackscreen.ui.components.rememberSurfaceShape
 import hook.HyperBackscreen.ui.theme.BottomBarMetrics
 import hook.HyperBackscreen.ui.theme.BottomBarStyle
 import hook.HyperBackscreen.ui.components.DialogButtonRow
@@ -40,11 +48,12 @@ import hook.HyperBackscreen.ui.theme.HomeUiTokens
 import android.os.Build
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -56,11 +65,13 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import hook.HyperBackscreen.common.NativeRearFeatures
+import hook.HyperBackscreen.common.RearCallButtons
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.runtime.rememberUpdatedState
@@ -70,6 +81,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -98,8 +110,8 @@ import hook.HyperBackscreen.ui.config.ConfigPage
 import hook.HyperBackscreen.ui.function.FunctionPage
 import hook.HyperBackscreen.ui.function.RearContentPage
 import hook.HyperBackscreen.ui.function.RearLyricDisplayPage
-import hook.HyperBackscreen.ui.function.rememberLyricAppsState
-import hook.HyperBackscreen.bridge.PrefsBridge
+import hook.HyperBackscreen.lyric.LyricAppSettings
+import hook.HyperBackscreen.common.PackageListCodec
 import hook.HyperBackscreen.ui.function.RearDesktopPage
 import hook.HyperBackscreen.ui.function.RearWallpaperPage
 import hook.HyperBackscreen.ui.function.RearWidgetPickerPage
@@ -180,10 +192,22 @@ internal fun HomeScreen(
     val native18ProFeatures by produceState(initialValue = false) {
         value = withContext(Dispatchers.IO) { NativeRearFeatures.isNative() }
     }
-    val enabledFunctionCount = remember(settings, native18ProFeatures) {
+    val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    val callFixAvailable by produceState(false, appContext) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                val info = appContext.packageManager.getPackageInfo(
+                    hook.HyperBackscreen.common.Constants.TARGET_PACKAGE,
+                    android.content.pm.PackageManager.PackageInfoFlags.of(0))
+                RearCallButtons.affected(info.longVersionCode)
+            }.getOrDefault(false)
+        }
+    }
+    val enabledFunctionCount = remember(settings, native18ProFeatures, callFixAvailable) {
         settings.enabledFunctionCount(
             batteryRingSupported = BatteryRingGeometry.isCalibratedDevice(Build.DEVICE),
             native18ProFeatures = native18ProFeatures,
+            callFixAvailable = callFixAvailable,
         )
     }
     var selected by rememberSaveable { mutableStateOf(HomeNavigationPolicy.Tab.HOME) }
@@ -191,6 +215,7 @@ internal fun HomeScreen(
     val homeListState = rememberLazyListState()
     val functionListState = rememberLazyListState()
     val aboutListState = rememberLazyListState()
+    var bottomBarHeightPx by remember { mutableIntStateOf(0) }
     val focusManager = LocalFocusManager.current
 
     // 音乐白名单页出栈（返回键 / 手势 / 页内返回都算）时通知上层：选择期间不逐项重启背屏中心，
@@ -198,12 +223,6 @@ internal fun HomeScreen(
     val musicPickerOpen = HomeRoute.MusicWhitelistAppPicker in backStack
     LaunchedEffect(musicPickerOpen, controller) {
         if (!musicPickerOpen) controller.onMusicWidgetWhitelistPickerClosed()
-    }
-    // 按应用的歌词设置：歌词显示页和它的选择应用页共用，进入歌词显示页时从偏好读一次。
-    val lyricApps = rememberLyricAppsState()
-    val lyricDisplayOpen = HomeRoute.RearLyricDisplay in backStack
-    LaunchedEffect(lyricDisplayOpen) {
-        if (lyricDisplayOpen) lyricApps.load()
     }
     // Covered entries can remain composed in miuix-nav 0.9.4; release their input focus.
     LaunchedEffect(backStack.lastOrNull()) {
@@ -225,16 +244,23 @@ internal fun HomeScreen(
     }
     // 功能页搜索的结果：从主界面依次进入所在的页面，再由页面里的锚点定位到那一行。
     val searchFocus = remember { SearchFocus() }
+    val theme = LocalThemeState.current
+    LaunchedEffect(backStack.lastOrNull()) {
+        searchFocus.request?.let { if (it.target.page != backStack.lastOrNull()) searchFocus.clear(it) }
+    }
     fun openSearchResult(target: SearchTarget) {
         if (backStack.lastOrNull() != HomeRoute.Main) return
         backStack.addAll(target.path)
-        searchFocus.focus(target)
+        val media = controller.settings.rearMedia
+        searchFocus.focus(target.visibleTarget(media.rearMusicCard, media.rearLyric, theme?.monet == true))
     }
 
     val feedback = LocalUiFeedback.current
     // 官方 example/AppContent.kt 的配法：把设备真实屏幕圆角（这台机器 44dp）喂给
     // cornerClipRadius，二级页滑入时四角跟着屏幕圆角裁成一张卡片；压暗保持官方默认 0.5。
-    val navCornerRadius = rememberNavSystemCornerRadius()
+    LocalConfiguration.current
+    val multiWindow = LocalActivity.current?.isInMultiWindowMode == true
+    val navCornerRadius = if (multiWindow) 0.dp else rememberNavSystemCornerRadius()
     val navBackdropColor = MiuixTheme.colorScheme.surface
     val navEffects = remember(navCornerRadius, navBackdropColor) {
         NavDisplayEffects(
@@ -271,7 +297,8 @@ internal fun HomeScreen(
             // A covered entry stays alive for back navigation, but must not expose hidden controls.
             Box(
                 modifier = Modifier.fillMaxSize().then(
-                    if (page != backStack.lastOrNull()) Modifier.clearAndSetSemantics {} else Modifier
+                    if (page != backStack.lastOrNull()) Modifier.clearAndSetSemantics {}
+                        .focusProperties { onEnter = { cancelFocusChange() } }.focusGroup() else Modifier
                 )
             ) {
                 CompositionLocalProvider(LocalPageRoute provides page) {
@@ -308,7 +335,9 @@ internal fun HomeScreen(
                         layout = settings.batteryLayout,
                         onColorChange = controller::setBatteryColor,
                         onPercentPositionChange = controller::setBatteryPercentPosition,
-                        onLayoutCommit = controller::setBatteryLayout,
+                        onLayoutCommit = { position, changes ->
+                            if (backStack.lastOrNull() == page) controller.setBatteryLayout(position, changes)
+                        },
                         onBack = { navigateBackFrom(page) }
                     )
                     HomeRoute.RearDoubleTap, HomeRoute.RearScreenTiming -> RearScreenTimingPage(
@@ -358,15 +387,26 @@ internal fun HomeScreen(
                         onBack = { navigateBackFrom(page) },
                         titleRes = R.string.music_widget_whitelist_title
                     )
+                    HomeRoute.RearNotificationAppPicker -> AppPickerPage(
+                        selectedPackages = settings.rearNotificationApps,
+                        onSelectedPackagesChange = controller::setRearNotificationApps,
+                        onBack = { navigateBackFrom(page) },
+                        titleRes = R.string.rear_notice_apps,
+                    )
                     HomeRoute.RearLyricDisplay -> RearLyricDisplayPage(
-                        lyricApps = lyricApps.value ?: PrefsBridge.DEFAULT_REAR_LYRIC_APPS,
-                        onLyricAppsChange = lyricApps::update,
+                        lyricApps = settings.lyricApps,
+                        lyricStyle = settings.lyricStyle,
+                        globalSource = settings.rearMedia.rearLyricSource,
+                        saveStyle = controller::editLyricStyle,
+                        saveApp = controller::editLyricApp,
                         onChooseApps = { openDetail(page, HomeRoute.RearLyricAppPicker) },
                         onBack = { navigateBackFrom(page) }
                     )
                     HomeRoute.RearLyricAppPicker -> AppPickerPage(
-                        selectedPackages = lyricApps.encodedPackages(),
-                        onSelectedPackagesChange = lyricApps::updatePackages,
+                        selectedPackages = remember(settings.lyricApps) {
+                            PackageListCodec.encode(LinkedHashSet(LyricAppSettings.decode(settings.lyricApps).keys))
+                        },
+                        onSelectedPackagesChange = controller::setLyricPackages,
                         onBack = { navigateBackFrom(page) },
                         titleRes = R.string.rear_lyric_apps_choose
                     )
@@ -374,6 +414,15 @@ internal fun HomeScreen(
                     HomeRoute.RearContent -> RearContentPage(
                         removeAppCardLimit = settings.removeAppCardLimit,
                         onRemoveAppCardLimitChange = controller::setRemoveAppCardLimit,
+                        removeStickyNoteLimit = settings.removeStickyNoteLimit,
+                        onRemoveStickyNoteLimitChange = controller::setRemoveStickyNoteLimit,
+                        callFixAvailable = callFixAvailable,
+                        fixRearCallButtons = settings.fixRearCallButtons,
+                        onFixRearCallButtonsChange = controller::setFixRearCallButtons,
+                        rearNotifications = settings.rearNotifications,
+                        onRearNotificationsChange = controller::setRearNotifications,
+                        notificationApps = settings.rearNotificationApps,
+                        onChooseNotificationApps = { openDetail(page, HomeRoute.RearNotificationAppPicker) },
                         disableRearScreenCover = settings.disableRearScreenCover,
                         onDisableRearScreenCoverChange = controller::setDisableRearScreenCover,
                         faceEnrollmentCompat = settings.faceEnrollmentCompat,
@@ -403,6 +452,8 @@ internal fun HomeScreen(
                         homeListState = homeListState,
                         functionListState = functionListState,
                         aboutListState = aboutListState,
+                        bottomPadding = pageBottom(bottomBarHeightPx) + 24.dp,
+                        onBottomBarHeightChange = { bottomBarHeightPx = it },
                         onSelectedChange = { selected = it },
                         onSearchResult = ::openSearchResult,
                     )
@@ -413,18 +464,16 @@ internal fun HomeScreen(
     }
     }
         if (feedback != null) {
-            val navigationInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            val snackbarInsets = BottomBarMetrics.snackbarInsets(
+                onMainPage = backStack.lastOrNull() == HomeRoute.Main,
+                barHeightPx = bottomBarHeightPx,
+                systemInsets = pageInsets.union(WindowInsets.ime).only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal),
+            )
             SnackbarHost(
                 state = feedback.host,
                 modifier = Modifier.align(Alignment.BottomCenter)
-                    .navigationBarsPadding().imePadding()
-                    .padding(
-                        bottom = BottomBarMetrics.snackbarBottomPadding(
-                            onMainPage = backStack.lastOrNull() == HomeRoute.Main,
-                            style = app.bottomBarStyle,
-                            navigationInset = navigationInset,
-                        )
-                    )
+                    .windowInsetsPadding(snackbarInsets)
+                    .padding(bottom = BottomBarMetrics.SnackbarGap)
             )
         }
     }
@@ -443,7 +492,7 @@ private fun SettingsPage(
         onBack = onBack,
         topSpacing = 0.dp,
     ) {
-        item {
+        item(key = "settings") {
             ConfigPage(
                 appLanguage = controller.app.appLanguage,
                 enableAppCard = controller.settings.enableAppCard,
@@ -463,9 +512,6 @@ private fun SettingsPage(
     }
 }
 
-/** 关于页动态背景完全淡出所需的滚动距离。 */
-private val AboutBgFadeDistance = 240.dp
-
 @Composable
 private fun MainTabPage(
     controller: HomeController,
@@ -474,13 +520,53 @@ private fun MainTabPage(
     tab: HomeNavigationPolicy.Tab,
     isCurrentPage: Boolean,
     listState: LazyListState,
+    bottomPadding: Dp,
     onRestartClick: () -> Unit,
     searchExpanded: Boolean,
     onSearchClick: () -> Unit,
 ) {
+    val actions: @Composable RowScope.() -> Unit = {
+        val topAction = HomeNavigationPolicy.topActionFor(tab)
+        TopBarIconButton(
+            onClick = {
+                when (topAction) {
+                    HomeNavigationPolicy.TopAction.RESTART -> onRestartClick()
+                    HomeNavigationPolicy.TopAction.SETTINGS -> onOpen(HomeRoute.Settings)
+                }
+            },
+        ) {
+            Icon(
+                painter = rememberSymbolPainter(
+                    when (topAction) {
+                        HomeNavigationPolicy.TopAction.RESTART -> MiuixIcons.Symbol.Refresh
+                        HomeNavigationPolicy.TopAction.SETTINGS -> MiuixIcons.Symbol.Settings
+                    },
+                    defaultSize = 28.dp,
+                ),
+                contentDescription = stringResource(when (topAction) {
+                    HomeNavigationPolicy.TopAction.RESTART -> R.string.restart_scope
+                    HomeNavigationPolicy.TopAction.SETTINGS -> R.string.settings_title
+                }),
+                tint = MiuixTheme.colorScheme.onBackground
+            )
+        }
+    }
+    if (tab == HomeNavigationPolicy.Tab.ABOUT) {
+        AboutPage(
+            listState = listState,
+            bottomPadding = bottomPadding,
+            isCurrentPage = isCurrentPage,
+            actions = actions,
+            onLicenseClick = { onOpen(HomeRoute.License) },
+            onAppUpdateClick = { onOpen(HomeRoute.AppUpdate) },
+        )
+        return
+    }
+
     // 只有功能页带搜索：进入搜索模式时它的顶栏缩小、模糊、淡出，页面随之淡出。
     val searchable = tab == HomeNavigationPolicy.Tab.FUNCTION
     val inSearch = searchable && searchExpanded
+    val blur = currentTopBarBlur
     val searchBarAlpha = rememberGlassSearchBarAlpha(inSearch)
     val scrollBehavior = rememberPageScrollBehavior()
     val isContentScrolled by rememberContentScrolled(scrollBehavior, listState)
@@ -502,36 +588,11 @@ private fun MainTabPage(
                 backdrop = backdrop,
                 scrollBehavior = scrollBehavior,
                 contentModifier = if (searchable) {
-                    Modifier.glassSearchBarTransition(inSearch) { 1f }
+                    Modifier.glassSearchBarTransition(inSearch, blurEnabled = blur) { 1f }
                 } else {
                     Modifier
                 },
-                actions = {
-                    val topAction = HomeNavigationPolicy.topActionFor(tab)
-                    TopBarIconButton(
-                        onClick = {
-                            when (topAction) {
-                                HomeNavigationPolicy.TopAction.RESTART -> onRestartClick()
-                                HomeNavigationPolicy.TopAction.SETTINGS -> onOpen(HomeRoute.Settings)
-                            }
-                        },
-                    ) {
-                        Icon(
-                            painter = rememberSymbolPainter(
-                                when (topAction) {
-                                    HomeNavigationPolicy.TopAction.RESTART -> MiuixIcons.Symbol.Refresh
-                                    HomeNavigationPolicy.TopAction.SETTINGS -> MiuixIcons.Symbol.Settings
-                                },
-                                defaultSize = 28.dp,
-                            ),
-                            contentDescription = stringResource(when (topAction) {
-                                HomeNavigationPolicy.TopAction.RESTART -> R.string.restart_scope
-                                HomeNavigationPolicy.TopAction.SETTINGS -> R.string.settings_title
-                            }),
-                            tint = MiuixTheme.colorScheme.onBackground
-                        )
-                    }
-                },
+                actions = actions,
             )
         }
     ) { innerPadding ->
@@ -539,48 +600,30 @@ private fun MainTabPage(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .layerBackdrop(backdrop)
+                .then(if (blur) Modifier.layerBackdrop(backdrop) else Modifier)
+                .windowInsetsPadding(pageInsets.only(WindowInsetsSides.Horizontal))
         ) {
-            // 关于页铺一层动态渐变背景（Logo 后面那片流动的色彩），往下滑时逐渐淡出。
-            // 画在采样层里：顶栏的毛玻璃会透出这片颜色。只在当前页时播放动画，切走就停，省电。
-            if (tab == HomeNavigationPolicy.Tab.ABOUT) {
-                val density = LocalDensity.current
-                val fadeDistancePx = with(density) { AboutBgFadeDistance.toPx() }
-                BgEffectBackground(
-                    dynamicBackground = isCurrentPage,
-                    modifier = Modifier.fillMaxSize(),
-                    alpha = {
-                        if (listState.firstVisibleItemIndex > 0) {
-                            0f
-                        } else {
-                            1f - (listState.firstVisibleItemScrollOffset / fadeDistancePx).coerceIn(0f, 1f)
-                        }
-                    },
-                ) {}
-            }
+            val padding = PaddingValues(start = 12.dp, end = 12.dp,
+                top = innerPadding.calculateTopPadding(), bottom = bottomPadding)
             LazyColumn(
                 state = listState,
                 modifier = Modifier
                     .fillMaxSize()
+                    .consumeWindowInsets(padding)
                     .scrollEndHaptic()
                     .pageOverscroll(scrollBehavior),
                 overscrollEffect = null,
                 // 左右留白放进 contentPadding：给列表本身加 padding 会把卡片阴影在两侧裁出竖直灰边。
-                contentPadding = PaddingValues(
-                    start = 12.dp,
-                    end = 12.dp,
-                    top = innerPadding.calculateTopPadding()
-                )
+                contentPadding = padding
             ) {
-                when (tab) {
-                    HomeNavigationPolicy.Tab.HOME -> item {
+                item(key = if (searchable) "function" else "home") {
+                    if (tab == HomeNavigationPolicy.Tab.HOME) {
                         HomePage(
                             moduleActivated = controller.moduleActivated,
                             visible = isCurrentPage,
                             onDonateClick = { onOpen(HomeRoute.Donate) }
                         )
-                    }
-                    HomeNavigationPolicy.Tab.FUNCTION -> item {
+                    } else {
                         SettingsSearchEntry(onClick = onSearchClick)
                         FunctionPage(
                             onOpen = onOpen,
@@ -589,19 +632,6 @@ private fun MainTabPage(
                             onEnable18ProFeaturesChange = controller::setEnable18ProFeatures,
                         )
                     }
-                    HomeNavigationPolicy.Tab.ABOUT -> item {
-                        AboutPage(
-                            onLicenseClick = { onOpen(HomeRoute.License) },
-                            onAppUpdateClick = { onOpen(HomeRoute.AppUpdate) }
-                        )
-                    }
-                }
-                item {
-                    Spacer(
-                        Modifier
-                            .height(HomeNavigationPolicy.mainContentBottomSpacerDp().dp)
-                            .navigationBarsPadding()
-                    )
                 }
             }
         }
@@ -619,6 +649,8 @@ private fun MainContent(
     homeListState: LazyListState,
     functionListState: LazyListState,
     aboutListState: LazyListState,
+    bottomPadding: Dp,
+    onBottomBarHeightChange: (Int) -> Unit,
     onSelectedChange: (HomeNavigationPolicy.Tab) -> Unit,
     onSearchResult: (SearchTarget) -> Unit,
 ) {
@@ -636,11 +668,23 @@ private fun MainContent(
         )
     )
 
-    var showRestartDialog by remember { mutableStateOf(false) }
+    var restartRequest by remember { mutableStateOf<Confirmation<Unit>?>(null) }
+    val request = restartRequest
     val checkedItems = remember { mutableStateMapOf<String, Boolean>() }
     val selectedPage = navItems.indexOfFirst { it.tab == selected }.coerceAtLeast(0)
     val pagerState = rememberPagerState(initialPage = selectedPage) { navItems.size }
     var pageRequest by remember { mutableStateOf<TabPageRequest?>(null) }
+    val searchBackground = remember { ModalBackground() }
+    val dialogs = LocalModalBackground.current
+    val blocked = searchExpanded || searchBackground.blocked || dialogs?.blocked == true || request != null
+    LaunchedEffect(blocked) {
+        if (blocked) {
+            pageRequest = null
+            if (pagerState.isScrollInProgress || pagerState.currentPageOffsetFraction != 0f) {
+                pagerState.requestScrollToPage(pagerState.currentPage)
+            }
+        }
+    }
     val onSelectedChangeUpdated by rememberUpdatedState(onSelectedChange)
     // Clicks issue commands; observing pager motion must never issue another command.
     LaunchedEffect(pageRequest) {
@@ -661,7 +705,11 @@ private fun MainContent(
     val functionBadge: (@Composable () -> Unit)? = if (controller.app.showFunctionCount && enabledFunctionCount > 0) {
         { FunctionCountBadge(enabledFunctionCount) }
     } else null
-    fun selectPage(index: Int) { pageRequest = TabPageRequest(index) }
+    fun selectPage(index: Int) {
+        if (!blocked && !searchExpanded && restartRequest == null && dialogs?.blocked != true) {
+            pageRequest = TabPageRequest(index)
+        }
+    }
     // miuix 文档给的配法：未选中沿用默认的 onSurfaceContainer，选中项用主题色。
     val navItemColors = NavigationBarDefaults.navigationBarItemColors(
         unselectedContentColor = MiuixTheme.colorScheme.onSurfaceContainer,
@@ -669,11 +717,12 @@ private fun MainContent(
     )
 
     Box(modifier = Modifier.fillMaxSize()) {
+        Box(with(searchBackground) { Modifier.fillMaxSize().modalBackground() }) {
         HorizontalPager(
             state = pagerState,
             modifier = Modifier
                 .fillMaxSize()
-                .crossAxisPagerGestures(pagerState, onIntercepted = { pageRequest = null })
+                .crossAxisPagerGestures(pagerState, enabled = !blocked, onIntercepted = { pageRequest = null })
                 .then(
                     if (bottomBarBlur) {
                         Modifier.layerBackdrop(bottomBarBackdrop)
@@ -691,27 +740,38 @@ private fun MainContent(
             )
         ) { page ->
             val tab = navItems[page].tab
+            val active = page == pagerState.currentPage
+            Box(if (active) Modifier else Modifier.clearAndSetSemantics {}
+                .focusProperties { onEnter = { cancelFocusChange() } }.focusGroup()) {
             MainTabPage(
                 controller = controller,
                 native18ProFeatures = native18ProFeatures,
-                onOpen = onOpen,
+                onOpen = { if (!blocked && page == pagerState.currentPage) onOpen(it) },
                 tab = tab,
                 isCurrentPage = page == pagerState.currentPage,
+                bottomPadding = bottomPadding,
                 listState = when (tab) {
                     HomeNavigationPolicy.Tab.HOME -> homeListState
                     HomeNavigationPolicy.Tab.FUNCTION -> functionListState
                     HomeNavigationPolicy.Tab.ABOUT -> aboutListState
                 },
-                onRestartClick = { showRestartDialog = true },
+                onRestartClick = {
+                    if (!blocked && restartRequest == null && page == pagerState.currentPage) restartRequest = Confirmation(Unit)
+                },
                 searchExpanded = searchExpanded,
-                onSearchClick = { searchExpanded = true },
+                onSearchClick = { if (!blocked && page == pagerState.currentPage) searchExpanded = true },
             )
+            }
         }
 
+            // 从屏幕底部测量，包含系统导航区和当前样式的底部留白。
+            val bottomBarModifier = Modifier
+                .align(Alignment.BottomCenter)
+                .onSizeChanged { onBottomBarHeightChange(it.height) }
+            val floatingInsets = pageInsets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
             if (bottomBarStyle == BottomBarStyle.STANDARD) {
                 NavigationBar(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
+                    modifier = bottomBarModifier
                         .then(
                             if (bottomBarBlur) {
                                 Modifier.textureBlur(
@@ -746,9 +806,8 @@ private fun MainContent(
 
             if (bottomBarStyle == BottomBarStyle.LIQUID) {
                 Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .navigationBarsPadding()
+                    modifier = bottomBarModifier
+                        .windowInsetsPadding(floatingInsets)
                         .padding(bottom = BottomBarMetrics.FloatingGap)
                 ) {
                     val labels = navItems.map { stringResource(it.labelRes) }
@@ -789,9 +848,8 @@ private fun MainContent(
                     // 底边位置走 BottomBarMetrics：和液态底栏一样离导航栏 FloatingGap，Snackbar 按它的高度让位。
                     defaultWindowInsetsPadding = false,
                     height = BottomBarMetrics.GlassBarHeight,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .navigationBarsPadding()
+                    modifier = bottomBarModifier
+                        .windowInsetsPadding(floatingInsets)
                         .padding(bottom = BottomBarMetrics.FloatingGap)
                         .padding(horizontal = 24.dp),
                 )
@@ -800,17 +858,13 @@ private fun MainContent(
             // Miuix 原生悬浮底栏显示图标与标签。
             if (bottomBarStyle == BottomBarStyle.FLOATING) {
                 Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
+                    modifier = bottomBarModifier
                         // 关掉 miuix 自带的底部留白，和液态 / Glass 底栏一样离导航栏 FloatingGap。
-                        .windowInsetsPadding(
-                            WindowInsets.displayCutout.union(WindowInsets.navigationBars)
-                                .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
-                        )
+                        .windowInsetsPadding(floatingInsets)
                         .padding(bottom = BottomBarMetrics.FloatingGap)
                 ) {
                     // 模糊区域用和底色相同的平滑圆角，四角不会多出一圈没有底色的模糊。
-                    val barShape = rememberSquircleShape(HomeUiTokens.CornerPage)
+                    val barShape = rememberSurfaceShape(HomeUiTokens.CornerPage)
                     FloatingNavigationBar(
                         modifier = Modifier.then(
                             if (bottomBarBlur) {
@@ -848,11 +902,14 @@ private fun MainContent(
                 }
             }
 
+        }
         SettingsSearchOverlay(
+            background = searchBackground,
             expanded = searchExpanded,
             onDismissRequest = { searchExpanded = false },
             showBatteryRing = remember { BatteryRingGeometry.isCalibratedDevice(Build.DEVICE) },
             onResult = { target ->
+                if (!searchExpanded) return@SettingsSearchOverlay
                 searchExpanded = false
                 onSearchResult(target)
             },
@@ -860,13 +917,18 @@ private fun MainContent(
     }
 
     AppDialog(
-        show = showRestartDialog,
+        show = request?.active == true,
         title = stringResource(R.string.restart_title),
-        onDismissRequest = { showRestartDialog = false },
+        onDismissRequest = { request?.cancel() },
         // 不管怎么关的（确认、点外部、返回），退场动画结束后都清空勾选：
         // 否则下次打开「系统框架」仍是勾选状态，误点确认会直接重启手机。放在这里而不是
         // onDismissRequest，退场动画期间勾选框不会先闪一下变成未选。
-        onDismissFinished = { checkedItems.clear() }
+        onDismissFinished = {
+            if (restartRequest === request) {
+                checkedItems.clear()
+                restartRequest = null
+            }
+        }
     ) {
         // 勾选「系统框架」执行的是重启手机而不是停止进程，选中时确认按钮要把后果写明。
         val anySelected = restartScopeItems.any { checkedItems[it.packageName] == true }
@@ -890,8 +952,9 @@ private fun MainContent(
                     null
                 },
                 checked = checkedItems[item.packageName] == true,
+                enabled = request?.active == true,
                 onCheckedChange = { checked ->
-                    checkedItems[item.packageName] = checked
+                    if (request?.active == true) checkedItems[item.packageName] = checked
                 },
                 checkboxLocation = CheckboxLocation.End
             )
@@ -901,6 +964,7 @@ private fun MainContent(
             modifier = Modifier.padding(top = 12.dp),
             secondaryText = stringResource(R.string.common_select_all),
             onSecondary = {
+                if (request?.active != true) return@DialogButtonRow
                 val allChecked = restartScopeItems.all { checkedItems[it.packageName] == true }
                 restartScopeItems.forEach { checkedItems[it.packageName] = !allChecked }
             },
@@ -914,10 +978,9 @@ private fun MainContent(
                 contentColor = rebootButtonContent
             ),
             onPrimary = {
-                showRestartDialog = false
                 val selected = restartScopeItems.filter { checkedItems[it.packageName] == true }
                     .map { it.packageName }
-                if (selected.isNotEmpty()) controller.restartScopes(selected)
+                if (selected.isNotEmpty()) request?.confirm { controller.restartScopes(selected) }
             }
         )
     }

@@ -153,6 +153,7 @@ internal fun AppPickerPage(
 
     DetailPageScaffold(
         title = stringResource(titleRes),
+        filterKey = query to filter,
         onBack = onBack,
         // 筛选收进右上角「更多」菜单：列表顶部不再常驻一排分段按钮。
         actions = {

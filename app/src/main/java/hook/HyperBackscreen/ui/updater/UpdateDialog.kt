@@ -9,10 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -56,15 +53,23 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 @Composable
 fun UpdateDialog(
     update: UpdateInfo?,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onDismissFinished: () -> Unit = {},
 ) {
     val context = LocalContext.current
-    val force = update?.force == true
+    var retained by remember { mutableStateOf(update) }
+    val displayed = update ?: retained
+    val force = displayed?.force == true
     val download by UpdateDownloader.state.collectAsState()
-    val current = download?.takeIf { update != null && it.versionCode == update.versionCode }
-    var installStart by remember(update?.versionCode) { mutableStateOf<InstallStart?>(null) }
+    val current = download?.takeIf { it.versionCode == displayed?.versionCode }
+    var installStart by rememberSaveable(displayed?.versionCode) { mutableStateOf<InstallStart?>(null) }
 
-    LaunchedEffect(update) { update?.let { UpdateDownloader.restore(context, it) } }
+    LaunchedEffect(update) {
+        update?.let {
+            retained = it
+            UpdateDownloader.restore(context, it)
+        }
+    }
 
     fun install(info: UpdateInfo) {
         val ready = UpdateDownloader.state.value as? UpdateDownload.Ready ?: return
@@ -88,15 +93,16 @@ fun UpdateDialog(
     AppDialog(
         show = update != null,
         title = stringResource(R.string.update_available_title),
-        onDismissRequest = if (force) null else onDismiss
+        onDismissRequest = if (force || update == null) null else onDismiss,
+        onDismissFinished = {
+            retained = null
+            onDismissFinished()
+        }
     ) {
-        update?.let { info ->
+        displayed?.let { info ->
             Column(modifier = Modifier.fillMaxWidth()) {
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 360.dp)
-                        .verticalScroll(rememberScrollState()),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     ReleaseHeadline(info)

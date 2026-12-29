@@ -4,6 +4,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import hook.HyperBackscreen.ui.components.AppDialog
 import hook.HyperBackscreen.ui.components.DialogButtonRow
+import hook.HyperBackscreen.ui.components.LocalDialogLast
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.clickable
 import hook.HyperBackscreen.ui.theme.HomeUiTokens
 import top.yukonga.miuix.kmp.glass.GlassTextFieldDefaults
@@ -154,9 +156,11 @@ internal fun LogExportPopup(
                 }
             }
             if (running) {
+                val last = LocalDialogLast.current
                 GlassDialogButton(
                     onClick = onCancel,
-                    modifier = Modifier.fillMaxWidth(),
+                    enabled = show,
+                    modifier = Modifier.fillMaxWidth().then(if (last != null) Modifier.focusRequester(last) else Modifier),
                 ) { Text(stringResource(R.string.common_cancel), style = MiuixTheme.textStyles.button) }
             } else {
                 val ready = state is LogExportState.Ready && !fileMissing
@@ -165,6 +169,7 @@ internal fun LogExportPopup(
                 if (ready && readyState != null) {
                     val context = LocalContext.current
                     GlassDialogButton(
+                        enabled = show,
                         onClick = {
                             val archive = readyState.sharedPath ?: readyState.file
                             val url = FeedbackIssue.buildUrl(context, archive.name)

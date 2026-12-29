@@ -14,7 +14,6 @@ import androidx.compose.ui.unit.dp
 import hook.HyperBackscreen.R
 import hook.HyperBackscreen.common.Constants
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.glass.GlassDialogButtonDefaults
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.glass.GlassPopupAnchor
 import top.yukonga.miuix.kmp.glass.GlassPopupItem
@@ -50,7 +49,7 @@ internal class ScopeRestartMenuState(
     val restart: (List<String>) -> Unit,
 ) {
     var menuShown by mutableStateOf(false)
-    var rebootConfirmShown by mutableStateOf(false)
+    var reboot by mutableStateOf<Confirmation<String>?>(null)
 }
 
 /** 没有作用域或主界面没提供重启入口时返回 null，页面不显示按钮。 */
@@ -104,9 +103,10 @@ internal fun BoxScope.ScopeRestartOverlay(state: ScopeRestartMenuState) {
                 text = stringResource(scope.labelRes),
                 summary = if (scope == RestartScope.SYSTEM) stringResource(R.string.restart_device_confirm) else null,
                 onClick = {
+                    if (!state.menuShown) return@GlassPopupItem
                     state.menuShown = false
                     if (scope == RestartScope.SYSTEM) {
-                        state.rebootConfirmShown = true
+                        state.reboot = Confirmation(scope.packageName)
                     } else {
                         state.restart(listOf(scope.packageName))
                     }
@@ -114,20 +114,21 @@ internal fun BoxScope.ScopeRestartOverlay(state: ScopeRestartMenuState) {
             )
         }
     }
+    val request = state.reboot
     AppDialog(
-        show = state.rebootConfirmShown,
+        show = request?.active == true,
         title = stringResource(R.string.restart_device_confirm),
         summary = stringResource(R.string.restart_device_summary),
-        onDismissRequest = { state.rebootConfirmShown = false }
+        onDismissRequest = { request?.cancel() },
+        onDismissFinished = { if (state.reboot === request) state.reboot = null }
     ) {
         DialogButtonRow(
             secondaryText = stringResource(R.string.common_cancel),
-            onSecondary = { state.rebootConfirmShown = false },
+            onSecondary = { request?.cancel() },
             primaryText = stringResource(R.string.restart_device_confirm),
-            primaryColors = GlassDialogButtonDefaults.buttonColors(GlassDialogButtonRole.Destructive),
+            primaryRole = GlassDialogButtonRole.Destructive,
             onPrimary = {
-                state.rebootConfirmShown = false
-                state.restart(listOf(RestartScope.SYSTEM.packageName))
+                request?.confirm { state.restart(listOf(it)) }
             }
         )
     }

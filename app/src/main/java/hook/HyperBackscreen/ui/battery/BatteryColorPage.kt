@@ -8,6 +8,13 @@ import hook.HyperBackscreen.batteryring.BatteryPercentPosition
 import hook.HyperBackscreen.batteryring.BatteryRingGeometry
 import hook.HyperBackscreen.batteryring.BatteryRingLayout
 import hook.HyperBackscreen.batteryring.BatteryRingStyle
+import hook.HyperBackscreen.batteryring.LensData
+import hook.HyperBackscreen.batteryring.LensMetric
+import hook.HyperBackscreen.batteryring.LensRenderer
+import hook.HyperBackscreen.batteryring.LensSettings
+import hook.HyperBackscreen.batteryring.RingColors
+import hook.HyperBackscreen.ui.function.MotionAccessRow
+import hook.HyperBackscreen.ui.function.NoticeAccessRow
 import hook.HyperBackscreen.batteryring.CHARGE_SWEEP_DURATION_MS
 import hook.HyperBackscreen.batteryring.applyPercentShadow
 import hook.HyperBackscreen.batteryring.chargeSweepColor
@@ -53,11 +60,12 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.input.InputTransformation
-import androidx.compose.foundation.text.input.TextFieldBuffer
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -168,17 +176,23 @@ internal fun BatteryColorPage(
     layout: BatteryRingLayout,
     onColorChange: (BatteryColorTarget, BatteryColorSlot, String) -> Unit,
     onPercentPositionChange: (BatteryPercentPosition) -> Unit,
-    onLayoutCommit: (BatteryRingLayout) -> Unit,
+    onLayoutCommit: (BatteryPercentPosition, Map<String, String>) -> Unit,
     onBack: () -> Unit
 ) {
     // 预览用的电量与充电状态。当前在改哪个状态的颜色由它推出来（与背屏同一判据），
     // 所以拖预览电量到阈值以下就自动切到「低电量」色，点预览卡片的状态分段条则把预览跳到该状态的代表电量。
     var previewPercent by remember { mutableIntStateOf(BatteryColorSlot.IDLE.previewPercent) }
     var previewCharging by remember { mutableStateOf(false) }
-    // 拖动时只改草稿让预览跟手，松手才落偏好：滑杆每帧回调，逐帧写偏好会连带触发
-    // 偏好监听 → 重组，等于自己给自己喂事件。
-    var draft by remember { mutableStateOf(layout) }
-    LaunchedEffect(layout) { draft = layout }
+    val editor = remember(percentPosition) { BatteryLayoutEditor(layout, percentPosition, onLayoutCommit) }
+    val feedback = LocalUiFeedback.current
+    DisposableEffect(editor) {
+        onDispose {
+            editor.close()
+            feedback?.dismissOwner(editor)
+        }
+    }
+    LaunchedEffect(editor, layout) { editor.sync(layout) }
+    val draft = editor.draft
     // 低电量判据用用户设置的阈值（草稿值，拖阈值滑杆时预览即时跟着变色）。
     val lowThreshold = draft.lowThresholdPercent
     val selected = when {
@@ -197,8 +211,14 @@ internal fun BatteryColorPage(
     }
     // 点滑杆的标题行弹出的精确输入（滑杆用来快速试，弹窗用来把数值定死）。
     // 状态放在页面级：两个折叠里的滑杆共用同一个弹窗，不各挂一份实例。
-    var inputField by remember { mutableStateOf<BatteryLayoutField?>(null) }
-    var inputVisible by remember { mutableStateOf(false) }
+    var inputField by rememberSaveable { mutableStateOf<BatteryLayoutField?>(null) }
+    var inputVisible by rememberSaveable { mutableStateOf(false) }
+    val input = rememberTextFieldState()
+    fun openInput(field: BatteryLayoutField) {
+        input.setTextAndPlaceCursorAtEnd(field.read(editor.draft).toString())
+        inputField = field
+        inputVisible = true
+    }
     // 关掉开关再打开时回到上次选的那一侧，「不显示」本身不是位置，没得记就默认右侧。
     var lastShownPosition by rememberSaveable { mutableStateOf(BatteryPercentPosition.RIGHT) }
     LaunchedEffect(percentPosition) {
@@ -243,7 +263,7 @@ internal fun BatteryColorPage(
         onBack = onBack,
         // 电量环绘制在背屏中心里。
         restartScopes = listOf(RestartScope.BACKSCREEN),
-        // 预览固定在顶栏下方：展开色盘、拖滑杆时都能直接看到背屏效果。
+        // 预览按可用空间保持背屏比例。
         pinnedHeader = rearScreenGeometry?.let { geometry ->
             {
                 BatteryRearScreenPreview(
@@ -256,7 +276,6 @@ internal fun BatteryColorPage(
                     layout = draft,
                     wallpaper = wallpaper,
                     modifier = Modifier
-                        .fillMaxWidth()
                         .padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)
                 )
             }
@@ -311,17 +330,13 @@ internal fun BatteryColorPage(
                         onCheckedChange = onEnableBatteryRingChange,
                         title = stringResource(R.string.battery_enable_title)
                     )
-                    // 线条样式：绕模组一整圈的连体轮廓，或上下各一圈的双环。
-                    // 摆法与颜色那格一致，两个选项落在同一条底色上；样式只换绘制轨道，
-                    // 下面的尺寸参数两种样式共用，切过去不用重调粗细。
+                    // 三种样式共用线条尺寸，切换样式时保留镜头选择。
                     CardGlassTabRow(
                         tabs = BatteryRingStyle.entries.map { stringResource(it.labelRes) },
                         selectedIndex = draft.ringStyle.ordinal,
                         onSelect = { index ->
                             BatteryRingStyle.entries.getOrNull(index)?.let { style ->
-                                val next = draft.copy(ringStyle = style)
-                                draft = next
-                                onLayoutCommit(next)
+                                editor.edit { it.copy(ringStyle = style) }
                             }
                         },
                         modifier = Modifier.padding(
@@ -331,27 +346,24 @@ internal fun BatteryColorPage(
                             bottom = BatteryColorTabRowVerticalMargin
                         )
                     )
-                    // 线条自身的开关与尺寸（底轨、大小、粗细）都归这一组，
-                    // 不再单占一张卡片。
+                    if (draft.ringStyle == BatteryRingStyle.INFO) {
+                        LensOptions(draft.lenses) { change ->
+                            editor.edit { it.copy(lenses = it.lenses.change()) }
+                        }
+                    }
                     BatteryLayoutFieldGroup(
                         fields = BatteryRingFields,
-                        draft = draft,
-                        percentPosition = percentPosition,
-                        onDraftChange = { draft = it },
-                        onCommit = onLayoutCommit,
+                        editor = editor,
                         // 样式不在 fields 里，但「恢复默认」也应该把它带回连体轮廓。
                         resetExtra = { layout ->
-                            layout.copy(ringStyle = BatteryRingStyle.DEFAULT)
+                            layout.copy(ringStyle = BatteryRingStyle.DEFAULT, lenses = LensSettings())
                         },
-                        onEditRequest = { field ->
-                            inputField = field
-                            inputVisible = true
-                        }
+                        onEditRequest = ::openInput
                     )
                 }
             }
         }
-        item(key = "percent_card") {
+        if (draft.ringStyle != BatteryRingStyle.INFO) item(key = "percent_card") {
                 // 数字电量：显隐拆成独立开关，位置用分段控件（与其它几处同一种），
                 // 数字自己的位置微调一并收进这个折叠，免得散在另一张卡片上。
                 val percentShown = percentPosition != BatteryPercentPosition.OFF
@@ -396,20 +408,14 @@ internal fun BatteryColorPage(
                             )
                             BatteryLayoutFieldGroup(
                                 fields = BatteryPercentFields,
-                                draft = draft,
-                                percentPosition = percentPosition,
-                                onDraftChange = { draft = it },
-                                onCommit = onLayoutCommit,
-                                onEditRequest = { field ->
-                                    inputField = field
-                                    inputVisible = true
-                                }
+                                editor = editor,
+                                onEditRequest = ::openInput
                             )
                     }
                 }
             }
         }
-        item(key = "color_card") {
+        if (draft.ringStyle != BatteryRingStyle.INFO || LensMetric.BATTERY in draft.lenses) item(key = "color_card") {
             CardBlock(pressFeedbackType = PressFeedbackType.None) {
                 // 颜色自定义排在最下面：色盘展开后很长，夹在中间会把「数字电量」
                 // 顶到屏幕外，想调数字位置得先划过整块调色区。放末尾就不挡事。
@@ -435,14 +441,8 @@ internal fun BatteryColorPage(
                     // 低电量从多少开始算：和「低电量」颜色是一件事，放在颜色这一格。
                     BatteryLayoutFieldGroup(
                         fields = BatteryColorFields,
-                        draft = draft,
-                        percentPosition = percentPosition,
-                        onDraftChange = { draft = it },
-                        onCommit = onLayoutCommit,
-                        onEditRequest = { field ->
-                            inputField = field
-                            inputVisible = true
-                        },
+                        editor = editor,
+                        onEditRequest = ::openInput,
                         showReset = false
                     )
                     when (colorTarget) {
@@ -460,7 +460,8 @@ internal fun BatteryColorPage(
                             slot = selected,
                             raw = percentColors.rawFor(selected),
                             color = percentColor,
-                            percentShown = percentPosition != BatteryPercentPosition.OFF,
+                            percentShown = if (draft.ringStyle == BatteryRingStyle.INFO) draft.lenses.showValues
+                                else percentPosition != BatteryPercentPosition.OFF,
                             onColorChange = { value ->
                                 onColorChange(BatteryColorTarget.PERCENT, selected, value)
                             }
@@ -491,15 +492,14 @@ internal fun BatteryColorPage(
     ) {
         active?.let { field ->
             BatteryLayoutInputDialog(
-                field = field,
-                initialValue = field.read(draft),
+                textState = input,
                 defaultValue = field.defaultValueFor(percentPosition),
                 range = field.rangeFor(percentPosition),
                 onApply = { value ->
-                    val next = field.write(draft, value)
-                    draft = next
-                    onLayoutCommit(next)
-                    inputVisible = false
+                    if (inputVisible && inputField == field) {
+                        inputVisible = false
+                        editor.apply(field, value)
+                    }
                 },
                 onCancel = { inputVisible = false }
             )
@@ -508,7 +508,7 @@ internal fun BatteryColorPage(
 }
 
 /** 可调项的数值单位，决定滑杆尾部的显示格式。 */
-private enum class BatteryLayoutUnit {
+internal enum class BatteryLayoutUnit {
     /** 偏移量：带符号（+0 没有意义，按 0 处理），单位百分比。 */
     OFFSET,
 
@@ -528,7 +528,7 @@ private enum class BatteryLayoutUnit {
  * 各项按归属分成两组，分别落在「电量环」和「数字电量」两个折叠里，
  * 各自带一个只还原自己那组的「恢复默认」。
  */
-private enum class BatteryLayoutField(
+internal enum class BatteryLayoutField(
     @get:StringRes val titleRes: Int,
     val unit: BatteryLayoutUnit,
     /** 布尔项：渲染成开关而不是滑杆，也不参与精确输入弹窗。 */
@@ -680,12 +680,11 @@ private val BatteryPercentFields = listOf(
 @Composable
 private fun BatteryLayoutFieldRow(
     field: BatteryLayoutField,
-    draft: BatteryRingLayout,
-    percentPosition: BatteryPercentPosition,
-    onDraftChange: (BatteryRingLayout) -> Unit,
-    onCommit: (BatteryRingLayout) -> Unit,
+    editor: BatteryLayoutEditor,
     onEditRequest: (BatteryLayoutField) -> Unit,
 ) {
+    val draft = editor.draft
+    val percentPosition = editor.position
     field.choices?.let { choices ->
         AppDropdownPreference(
             items = choices.map { stringResource(it) },
@@ -693,10 +692,7 @@ private fun BatteryLayoutFieldRow(
             title = stringResource(field.titleRes),
             summary = field.summaryRes?.let { stringResource(it) },
             onSelectedIndexChange = { index ->
-                // 和开关一样一次落盘。
-                val next = field.write(draft, index)
-                onDraftChange(next)
-                onCommit(next)
+                editor.apply(field, index)
             },
         )
         return
@@ -705,10 +701,7 @@ private fun BatteryLayoutFieldRow(
         SwitchPreference(
             checked = field.read(draft) != 0,
             onCheckedChange = { checked ->
-                // 开关没有拖动过程，不用草稿：一次算好就直接落盘。
-                val next = field.write(draft, if (checked) 1 else 0)
-                onDraftChange(next)
-                onCommit(next)
+                editor.apply(field, if (checked) 1 else 0)
             },
             title = stringResource(field.titleRes),
             summary = field.summaryRes?.let { stringResource(it) }
@@ -720,11 +713,11 @@ private fun BatteryLayoutFieldRow(
     val value = field.read(draft).coerceIn(range.first, range.last)
     SliderPreference(
         value = value.toFloat(),
-        onValueChange = { onDraftChange(field.write(draft, it.roundToInt())) },
+        onValueChange = { editor.preview(field, it.roundToInt()) },
         title = stringResource(field.titleRes),
         valueText = field.format(value),
         valueRange = range.first.toFloat()..range.last.toFloat(),
-        onValueChangeFinished = { onCommit(draft) },
+        onValueChangeFinished = { editor.finish(field) },
         // 点标题行弹出精确输入：滑杆用来快速试，弹窗用来把数值定死。
         onClick = { onEditRequest(field) }
     )
@@ -733,10 +726,7 @@ private fun BatteryLayoutFieldRow(
 @Composable
 private fun ColumnScope.BatteryLayoutFieldGroup(
     fields: List<BatteryLayoutField>,
-    draft: BatteryRingLayout,
-    percentPosition: BatteryPercentPosition,
-    onDraftChange: (BatteryRingLayout) -> Unit,
-    onCommit: (BatteryRingLayout) -> Unit,
+    editor: BatteryLayoutEditor,
     onEditRequest: (BatteryLayoutField) -> Unit,
     /** 不在 [fields] 里的字段（例如线条样式），也要跟着「恢复默认」一起还原。 */
     resetExtra: (BatteryRingLayout) -> BatteryRingLayout = { it },
@@ -744,8 +734,8 @@ private fun ColumnScope.BatteryLayoutFieldGroup(
     showReset: Boolean = true,
 ) {
     fields.forEach { field ->
-        AnimatedPreferenceVisibility(visible = field.shownIn(draft)) {
-            BatteryLayoutFieldRow(field, draft, percentPosition, onDraftChange, onCommit, onEditRequest)
+        AnimatedPreferenceVisibility(visible = field.shownIn(editor.draft)) {
+            BatteryLayoutFieldRow(field, editor, onEditRequest)
         }
     }
     if (!showReset) return
@@ -755,18 +745,8 @@ private fun ColumnScope.BatteryLayoutFieldGroup(
     TextButton(
         text = stringResource(R.string.battery_layout_reset),
         onClick = {
-            // 逐项恢复成当前位置下的默认值（水平偏移的默认值跟着位置预设走）。
-            val before = draft
-            val reset = fields.fold(resetExtra(draft)) { acc, field ->
-                field.write(acc, field.defaultValueFor(percentPosition))
-            }
-            onDraftChange(reset)
-            onCommit(reset)
-            // 整行按钮容易误点：给一次撤销机会，回到点击前的那组值。
-            feedback?.show(resetDone, undoLabel) {
-                onDraftChange(before)
-                onCommit(before)
-            }
+            val undo = editor.reset(fields, resetExtra)
+            feedback?.show(resetDone, undoLabel, owner = editor, action = undo)
         },
         modifier = Modifier
             .fillMaxWidth()
@@ -777,22 +757,21 @@ private fun ColumnScope.BatteryLayoutFieldGroup(
 /** 精确输入弹窗的内容：一个输入框 + 恢复默认 / 取消 / 确认。 */
 @Composable
 private fun BatteryLayoutInputDialog(
-    field: BatteryLayoutField,
-    initialValue: Int,
+    textState: TextFieldState,
     defaultValue: Int,
     range: IntRange,
     onApply: (Int) -> Unit,
     onCancel: () -> Unit
 ) {
-    // 换一项就换一份草稿，避免上一项的数字串到下一项。
-    val textState = remember(field) { TextFieldState(initialValue.toString()) }
+    val valid = validLayoutValue(textState.text, range) != null
     Column(modifier = Modifier.fillMaxWidth()) {
         // 输入框在 GlassDialog 里，用玻璃专用配色，磨砂背景上也看得清。
         GlassTextField(
             state = textState,
             modifier = Modifier.fillMaxWidth(),
-            inputTransformation = LayoutInputTransformation
+            lineLimits = TextFieldLineLimits.SingleLine
         )
+        if (!valid) Text(stringResource(R.string.battery_layout_invalid), color = MiuixTheme.colorScheme.error)
         // 三颗按钮从左到右：恢复默认（直接写入默认值，默认值写在弹窗说明里）、取消、确定。
         DialogButtonRow(
             modifier = Modifier.padding(top = 12.dp),
@@ -801,27 +780,9 @@ private fun BatteryLayoutInputDialog(
             secondaryText = stringResource(R.string.common_cancel),
             onSecondary = onCancel,
             primaryText = stringResource(R.string.common_confirm),
-            onPrimary = {
-                val parsed = textState.text.toString().toIntOrNull() ?: initialValue
-                onApply(parsed.coerceIn(range.first, range.last))
-            }
+            primaryEnabled = valid,
+            onPrimary = { validLayoutValue(textState.text, range)?.let(onApply) }
         )
-    }
-}
-
-/** 输入框只收数字与负号，位数按最长取值（+115%）压到 3 位，避免出现解析不了的内容。 */
-private fun filterLayoutInput(raw: String): String {
-    val negative = raw.startsWith('-')
-    val digits = raw.filter { it.isDigit() }.take(3)
-    return if (negative) "-$digits" else digits
-}
-
-/** 每次输入后按 [filterLayoutInput] 收敛内容，内容没变时不动缓冲区（保留光标位置）。 */
-private val LayoutInputTransformation = object : InputTransformation {
-    override fun TextFieldBuffer.transformInput() {
-        val raw = asCharSequence().toString()
-        val filtered = filterLayoutInput(raw)
-        if (filtered != raw) replace(0, length, filtered)
     }
 }
 
@@ -889,7 +850,53 @@ private fun ColumnScope.BatteryPercentColorSection(
     }
 }
 
-/** 按真实背屏几何绘制预览：面板、摄像头模组、镜头、电量进度线。 */
+@Composable
+private fun LensOptions(lenses: LensSettings, change: (LensSettings.() -> LensSettings) -> Unit) {
+    val options = LensMetric.entries.map { stringResource(it.title) }
+    for (top in listOf(true, false)) {
+        val metric = if (top) lenses.top else lenses.bottom
+        AppDropdownPreference(
+            title = stringResource(if (top) R.string.ring_top_label else R.string.ring_bottom_label),
+            summary = stringResource(metric.hint),
+            items = options,
+            selectedIndex = metric.ordinal,
+            onSelectedIndexChange = { index ->
+                val next = LensMetric.entries.getOrNull(index) ?: return@AppDropdownPreference
+                change { if (top) copy(top = next) else copy(bottom = next) }
+            },
+        )
+    }
+    if (lenses.top != lenses.bottom) {
+        TextButton(
+            text = stringResource(R.string.ring_swap),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            onClick = { change { copy(top = bottom, bottom = top) } },
+        )
+    }
+    if (LensMetric.STEPS in lenses) {
+        var goal by remember(lenses.stepGoal) { mutableIntStateOf(lenses.stepGoal) }
+        SliderPreference(
+            title = stringResource(R.string.ring_step_goal),
+            value = goal.toFloat(), valueText = goal.toString(),
+            valueRange = LensSettings.MIN_GOAL.toFloat()..LensSettings.MAX_GOAL.toFloat(),
+            onValueChange = { goal = (it / 500).roundToInt() * 500 },
+            onValueChangeFinished = { change { copy(stepGoal = goal) } },
+        )
+        MotionAccessRow()
+    }
+    if (lenses.needsNotifications) NoticeAccessRow()
+    SwitchPreference(
+        checked = lenses.showValues,
+        onCheckedChange = { checked -> change { copy(showValues = checked) } },
+        title = stringResource(R.string.ring_values),
+        summary = stringResource(R.string.ring_values_hint),
+    )
+    Text(stringResource(R.string.ring_preview_hint),
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+}
+
+/** 按真实背屏几何绘制预览。 */
 @Composable
 private fun BatteryRearScreenPreview(
     geometry: BatteryRingGeometry.Profile,
@@ -904,7 +911,12 @@ private fun BatteryRearScreenPreview(
     modifier: Modifier = Modifier
 ) {
     // 预览专属偏移：镜头与电量线整体右移，避免线条左侧贴到面板边框。
+    val lensRenderer = remember(geometry, layout) {
+        if (layout.ringStyle == BatteryRingStyle.INFO) LensRenderer(geometry, layout) else null
+    }
+    val example = remember(layout.lenses.stepGoal) { LensData.example(layout.lenses.stepGoal) }
     val ringPaths = remember(geometry, layout.ringStyle, layout.ringScalePercent) {
+        if (layout.ringStyle == BatteryRingStyle.INFO) return@remember emptyList<Path>()
         geometry.ringPaths(layout.ringStyle, layout.ringScalePercent).map { path ->
             path.asComposePath().also { it.translate(Offset(PreviewContentOffsetX, 0f)) }
         }
@@ -916,7 +928,8 @@ private fun BatteryRearScreenPreview(
     val progress = remember { Path() }
     val sweep = remember { Path() }
     // 只在预览「充电中」时跑流光动画，平时不占绘制。
-    val sweepPhase = if (charging && layout.chargeSweepEnabled) {
+    val sweepPhase = if (charging && layout.chargeSweepEnabled &&
+        (lensRenderer == null || LensMetric.BATTERY in layout.lenses)) {
         rememberInfiniteTransition(label = "chargeSweep").animateFloat(
             initialValue = 0f,
             targetValue = 1f,
@@ -1019,6 +1032,18 @@ private fun BatteryRearScreenPreview(
                     dstSize = lensSize,
                     filterQuality = FilterQuality.Medium
                 )
+            }
+            if (lensRenderer != null) {
+                drawIntoCanvas {
+                    val native = it.nativeCanvas
+                    native.save()
+                    native.translate(PreviewContentOffsetX, 0f)
+                    lensRenderer.draw(native, example, percent.toFloat(),
+                        RingColors.solid(color.toArgb()).copy(text = percentColor.toArgb()),
+                        null, sweepPhase?.value, 0f)
+                    native.restore()
+                }
+                return@withTransform
             }
             val strokeWidth = layout.ringStrokeWidth.toFloat()
             // 底轨铺满整圈，先画；已充部分随后盖在上面。0% 时也画，否则电量见底整圈会消失。

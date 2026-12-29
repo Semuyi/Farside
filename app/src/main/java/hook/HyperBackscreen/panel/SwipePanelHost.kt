@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Rect
+import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import android.view.Gravity
@@ -49,6 +50,7 @@ object SwipePanelHost {
     private var panel: SwipeDismissCard? = null
     /** 面板顶部的提示行，面板不在屏幕上时为 null。 */
     private var panelStatus: TextView? = null
+    private var currentTabs: PanelTabs? = null
     private var hostActivity = WeakReference<Activity>(null)
     private val visiblePanelBounds = Rect()
     private var dismissing = false
@@ -105,6 +107,14 @@ object SwipePanelHost {
     @JvmStatic
     fun release(activity: Activity) {
         if (hostActivity.get() === activity) removePanel(container, "host_lifecycle")
+    }
+
+    @JvmStatic
+    fun onAodChanged(inAod: Boolean) {
+        if (!inAod) return
+        val tabs = currentTabs ?: return
+        if (Looper.myLooper() == Looper.getMainLooper()) tabs.hideNotices()
+        else tabs.view.post { if (currentTabs === tabs) tabs.hideNotices() }
     }
 
     /** 面板正在显示时把 [message] 提示在顶部，返回是否已显示。 */
@@ -167,6 +177,7 @@ object SwipePanelHost {
         val generation = showGeneration
         val session = PanelSession(activity, isCurrent = { generation == showGeneration }, onDismiss = { dismiss("back") })
         val tabs = PanelTabs(session, palette, strings, safeLeft)
+        currentTabs = tabs
         card.addView(tabs.view)
         panelStatus = tabs.status
     }
@@ -245,6 +256,7 @@ object SwipePanelHost {
         container = null
         panel = null
         panelStatus = null
+        currentTabs = null
         hostActivity.clear()
         dismissing = false
         endLauncherGesture()

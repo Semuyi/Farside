@@ -32,6 +32,13 @@ class FunctionFeatureCountTest {
         assertEquals(1, countEnabledFunctions(false, false, false, false, false, true, false, false))
     }
 
+    @Test fun stickyNotesCountSeparatelyFromAppCards() {
+        assertEquals(1, countEnabledFunctions(false, false, false, false, false, false, false,
+            removeStickyNoteLimit = true))
+        assertEquals(2, countEnabledFunctions(false, false, true, false, false, false, false,
+            removeStickyNoteLimit = true))
+    }
+
     @Test fun automaticWallpaperRotationCountsAsOneFunction() {
         assertEquals(
             1,

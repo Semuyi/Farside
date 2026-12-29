@@ -20,6 +20,8 @@ internal data class RestoreEffects(
     /** 卡片开关从关恢复成开：走与手动开启相同的安装请求，宿主才会真的插入卡片。 */
     val installAppCard: Boolean,
     val restartScopes: Set<String>,
+    val refreshRingLayout: Boolean = false,
+    val refreshNotifications: Boolean = false,
 ) {
     companion object {
         fun of(before: ModulePreferencesSnapshot, after: ModulePreferencesSnapshot): RestoreEffects {
@@ -66,6 +68,10 @@ internal data class RestoreEffects(
                 ),
                 installAppCard = after.enableAppCard && !before.enableAppCard,
                 restartScopes = restarts.filter { it.first }.flatMapTo(linkedSetOf()) { it.second },
+                refreshRingLayout = after.enableBatteryRing && before.enableBatteryRing && (
+                    changed { it.batteryRingStyle } || changed { it.ringTop } || changed { it.ringBottom } ||
+                    changed { it.ringShowValues } || changed { it.ringStepGoal }),
+                refreshNotifications = changed { it.rearNotifications } || changed { it.rearNotificationApps },
             )
         }
     }

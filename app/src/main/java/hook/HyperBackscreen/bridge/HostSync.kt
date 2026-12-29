@@ -10,6 +10,11 @@ import hook.HyperBackscreen.common.Constants
  * 偏好提交到 LSPosed 之后再发；接收端要求发送方持有模块签名权限。
  */
 internal object HostSync {
+    @JvmStatic
+    fun ringLayout(context: Context) {
+        context.sendBroadcast(Intent(Constants.ACTION_SYNC_BATTERY_RING).setPackage(Constants.TARGET_PACKAGE))
+    }
+
     /** 电量环与长按编辑共用同一条广播。 */
     fun batteryRing(context: Context, key: String, value: Boolean) {
         context.sendBroadcast(intent(Constants.ACTION_SYNC_BATTERY_RING, key).putExtra(Constants.EXTRA_PREFERENCE_VALUE, value))

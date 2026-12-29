@@ -15,6 +15,8 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import hook.HyperBackscreen.R
 import hook.HyperBackscreen.ui.components.AppDialog
+import hook.HyperBackscreen.ui.components.Confirmation
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import hook.HyperBackscreen.ui.components.DialogButtonRow
 import hook.HyperBackscreen.ui.components.UiFeedback
 import kotlinx.coroutines.Dispatchers
@@ -25,19 +27,18 @@ import kotlinx.coroutines.withContext
 internal class RestoreRequest {
     var info by mutableStateOf<PreferencesBackup.BackupInfo?>(null)
         private set
-    var uri: Uri? = null
+    var pending by mutableStateOf<Confirmation<Uri>?>(null)
         private set
-    var showConfirm by mutableStateOf(false)
 
     fun ask(info: PreferencesBackup.BackupInfo, uri: Uri) {
         this.info = info
-        this.uri = uri
-        showConfirm = true
+        pending?.cancel()
+        pending = Confirmation(uri)
     }
 
     fun clear() {
         info = null
-        uri = null
+        pending = null
     }
 }
 
@@ -70,8 +71,9 @@ internal fun rememberBackupPicker(request: RestoreRequest, feedback: UiFeedback)
 /** 恢复配置会覆盖当前设置：列出备份概要，确认后才写入。 */
 @Composable
 internal fun RestorePreferencesDialog(request: RestoreRequest, onConfirm: (Uri) -> Unit) {
+    val pending = request.pending
     AppDialog(
-        show = request.showConfirm,
+        show = pending?.active == true,
         title = stringResource(R.string.config_restore_confirm_title),
         summary = request.info?.let { info ->
             stringResource(
@@ -81,17 +83,15 @@ internal fun RestorePreferencesDialog(request: RestoreRequest, onConfirm: (Uri) 
                 info.appVersion ?: "-",
             )
         },
-        onDismissRequest = { request.showConfirm = false },
-        onDismissFinished = request::clear
+        onDismissRequest = { pending?.cancel() },
+        onDismissFinished = { if (request.pending === pending) request.clear() }
     ) {
         DialogButtonRow(
             secondaryText = stringResource(R.string.common_cancel),
-            onSecondary = { request.showConfirm = false },
+            onSecondary = { pending?.cancel() },
             primaryText = stringResource(R.string.config_restore_confirm_action),
-            onPrimary = {
-                request.showConfirm = false
-                request.uri?.let(onConfirm)
-            }
+            primaryRole = GlassDialogButtonRole.Destructive,
+            onPrimary = { pending?.confirm(onConfirm) }
         )
     }
 }

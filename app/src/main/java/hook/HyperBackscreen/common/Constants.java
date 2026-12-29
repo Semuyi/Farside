@@ -40,8 +40,15 @@ public final class Constants {
     public static final String KEY_BATTERY_PERCENT_TEXT_WEIGHT = "battery_percent_text_weight";
     // 是否在未充部分画一圈低透明度底轨；"1" 开 / "0" 关。
     public static final String KEY_BATTERY_RING_TRACK = "battery_ring_track";
-    // 电量线条样式：contour = 绕模组一整圈的连体轮廓，twin = 上下两个独立圆环。
+    // 轮廓、上下双环共用电量进度，信息环按镜头分别取值。
     public static final String KEY_BATTERY_RING_STYLE = "battery_ring_style";
+    public static final String KEY_RING_TOP = "ring_top_metric";
+    public static final String KEY_RING_BOTTOM = "ring_bottom_metric";
+    public static final String KEY_RING_VALUES = "ring_show_values";
+    public static final String KEY_RING_STEP_GOAL = "ring_step_goal";
+    public static final String KEY_REAR_NOTIFICATIONS = "rear_notification_center";
+    public static final String KEY_REAR_NOTIFICATION_APPS = "rear_notification_apps";
+    public static final String KEY_FIX_REAR_CALL_BUTTONS = "fix_rear_call_buttons";
     /** 低于这个百分比（且未充电）时背屏电量用「低电量」颜色。 */
     public static final String KEY_BATTERY_LOW_THRESHOLD = "battery_low_threshold";
     /** 充电时沿电量线条转动的流光："1" 开（默认）/ "0" 关。 */
@@ -78,6 +85,7 @@ public final class Constants {
     public static final String REAR_SCREEN_SCHEDULE_MODE_DOZE = "doze";
     public static final String DEFAULT_REAR_SCREEN_SCHEDULE_MODE = REAR_SCREEN_SCHEDULE_MODE_OFF;
     public static final String KEY_REMOVE_APP_CARD_LIMIT = "remove_app_card_limit";
+    public static final String KEY_REMOVE_STICKY_NOTE_LIMIT = "remove_sticky_note_limit";
     public static final String KEY_FIX_REAR_SCREEN_APPLY = "fix_rear_screen_apply";
     // 主题商店人脸录入计数兼容。原来挂在 fix_rear_screen_apply（名字与实现不符），
     // 现已独立；未写过该键时回退读 fix_rear_screen_apply，保证老用户行为不变。

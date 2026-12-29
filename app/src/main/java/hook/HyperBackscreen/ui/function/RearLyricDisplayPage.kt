@@ -9,12 +9,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -25,9 +23,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import hook.HyperBackscreen.R
-import hook.HyperBackscreen.bridge.HostSync
-import hook.HyperBackscreen.bridge.PrefsBridge
-import hook.HyperBackscreen.common.Constants
 import hook.HyperBackscreen.lyric.LyricAlign
 import hook.HyperBackscreen.lyric.LyricAppSetting
 import hook.HyperBackscreen.lyric.LyricAppSettings
@@ -38,7 +33,6 @@ import hook.HyperBackscreen.lyric.LyricSubtitleMode
 import hook.HyperBackscreen.ui.components.AppDropdownPreference
 import hook.HyperBackscreen.ui.components.CardBlock
 import hook.HyperBackscreen.ui.components.DetailPageScaffold
-import hook.HyperBackscreen.ui.components.LocalUiFeedback
 import hook.HyperBackscreen.ui.components.SectionTitle
 import hook.HyperBackscreen.ui.search.SearchTarget
 import hook.HyperBackscreen.ui.search.searchAnchor
@@ -47,7 +41,6 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Text
@@ -61,46 +54,23 @@ import top.yukonga.miuix.kmp.utils.PressFeedbackType
 internal fun RearLyricDisplayPage(
     /** 按应用设置的 JSON（由上层持有，选择应用页也要读写它）。 */
     lyricApps: String,
-    onLyricAppsChange: (String) -> Unit,
+    lyricStyle: String,
+    globalSource: LyricSourceMode,
+    saveStyle: (LyricStyle.() -> LyricStyle) -> Unit,
+    saveApp: (String, LyricAppSetting.() -> LyricAppSetting) -> Unit,
     onChooseApps: () -> Unit,
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val feedback = LocalUiFeedback.current
-    val savedPending = stringResource(R.string.settings_saved_pending)
-    var style by remember { mutableStateOf<LyricStyle?>(null) }
-    var globalSource by remember { mutableStateOf(LyricSourceMode.AUTO) }
-    LaunchedEffect(Unit) {
-        val (savedStyle, savedSource) = withContext(Dispatchers.IO) {
-            LyricStyle.decode(PrefsBridge.readRearLyricStyleForUi(context)) to
-                LyricSourceMode.fromPref(PrefsBridge.readRearLyricSourceForUi(context))
-        }
-        style = savedStyle
-        globalSource = savedSource
-    }
+    val current = remember(lyricStyle) { LyricStyle.decode(lyricStyle) }
     // 拖动滑杆时只改界面上的值，松手再保存。
     var draftSize by remember { mutableStateOf<Int?>(null) }
     var draftOffsets by remember { mutableStateOf(emptyMap<String, Int>()) }
 
-    fun saveStyle(next: LyricStyle) {
-        style = next
-        val encoded = LyricStyle.encode(next)
-        scope.launch {
-            val saved = withContext(Dispatchers.IO) { PrefsBridge.writeRearLyricStyleFromUi(context, encoded) }
-            if (saved) HostSync.rearLyric(context, Constants.KEY_REAR_LYRIC_STYLE, encoded)
-            else feedback?.show(savedPending)
-        }
-    }
-
     val apps = remember(lyricApps) { LyricAppSettings.decode(lyricApps) }
-    fun saveApp(packageName: String, setting: LyricAppSetting) {
-        onLyricAppsChange(LyricAppSettings.encode(LyricAppSettings.with(apps, packageName, setting)))
-    }
 
     DetailPageScaffold(title = stringResource(R.string.rear_lyric_display_title), onBack = onBack) {
-        val current = style
-        if (current != null) item(key = "style") {
+        item(key = "style") {
             SectionTitle(text = stringResource(R.string.rear_lyric_style_section))
             CardBlock(pressFeedbackType = PressFeedbackType.None) {
                 AppDropdownPreference(
@@ -118,7 +88,7 @@ internal fun RearLyricDisplayPage(
                     } else null,
                     onSelectedIndexChange = { index ->
                         val mode = LyricSubtitleMode.entries[index]
-                        if (mode != current.subtitle) saveStyle(current.copy(subtitle = mode))
+                        saveStyle { copy(subtitle = mode) }
                     }
                 )
                 val size = draftSize ?: current.sizePercent
@@ -133,7 +103,7 @@ internal fun RearLyricDisplayPage(
                     onValueChangeFinished = {
                         val value = draftSize
                         draftSize = null
-                        if (value != null && value != current.sizePercent) saveStyle(current.copy(sizePercent = value))
+                        if (value != null) saveStyle { copy(sizePercent = value) }
                     }
                 )
                 AppDropdownPreference(
@@ -146,7 +116,7 @@ internal fun RearLyricDisplayPage(
                     title = stringResource(R.string.rear_lyric_align_title),
                     onSelectedIndexChange = { index ->
                         val align = LyricAlign.entries[index]
-                        if (align != current.align) saveStyle(current.copy(align = align))
+                        saveStyle { copy(align = align) }
                     }
                 )
                 AppDropdownPreference(
@@ -165,7 +135,7 @@ internal fun RearLyricDisplayPage(
                     ),
                     onSelectedIndexChange = { index ->
                         val mode = LyricEmptyMode.entries[index]
-                        if (mode != current.empty) saveStyle(current.copy(empty = mode))
+                        saveStyle { copy(empty = mode) }
                     }
                 )
             }
@@ -207,7 +177,7 @@ internal fun RearLyricDisplayPage(
                     enabled = globalSource == LyricSourceMode.AUTO,
                     onSelectedIndexChange = { index ->
                         val source = LyricSourceMode.entries[index]
-                        if (source != setting.source) saveApp(packageName, setting.copy(source = source))
+                        saveApp(packageName) { copy(source = source) }
                     }
                 )
                 val offset = draftOffsets[packageName] ?: setting.offsetMs
@@ -223,58 +193,12 @@ internal fun RearLyricDisplayPage(
                     onValueChangeFinished = {
                         val value = draftOffsets[packageName]
                         draftOffsets = draftOffsets - packageName
-                        if (value != null && value != setting.offsetMs) saveApp(packageName, setting.copy(offsetMs = value))
+                        if (value != null) saveApp(packageName) { copy(offsetMs = value) }
                     }
                 )
             }
         }
     }
-}
-
-/**
- * 按应用设置的界面状态：歌词显示页和选择应用页共用。进入歌词显示页时从偏好读一次，
- * 改动立即显示，同步提交成功后把新值发给背屏中心。
- */
-internal class LyricAppsState(
-    private val context: Context,
-    private val scope: kotlinx.coroutines.CoroutineScope,
-    private val onSaveFailed: () -> Unit,
-) {
-    var value by mutableStateOf<String?>(null)
-        private set
-
-    suspend fun load() {
-        value = withContext(Dispatchers.IO) { PrefsBridge.readRearLyricAppsForUi(context) }
-    }
-
-    fun update(next: String) {
-        value = next
-        scope.launch {
-            val saved = withContext(Dispatchers.IO) { PrefsBridge.writeRearLyricAppsFromUi(context, next) }
-            if (saved) HostSync.rearLyric(context, Constants.KEY_REAR_LYRIC_APPS, next)
-            else onSaveFailed()
-        }
-    }
-
-    /** 选择应用页的勾选结果（包名列表编码）写回按应用设置。 */
-    fun updatePackages(encodedPackages: String) {
-        val current = LyricAppSettings.decode(value)
-        val packages = hook.HyperBackscreen.common.PackageListCodec.parse(encodedPackages)
-        update(LyricAppSettings.encode(LyricAppSettings.withPackages(current, packages)))
-    }
-
-    /** 当前已添加的包名，按选择应用页的格式编码。 */
-    fun encodedPackages(): String =
-        hook.HyperBackscreen.common.PackageListCodec.encode(LinkedHashSet(LyricAppSettings.decode(value).keys))
-}
-
-@Composable
-internal fun rememberLyricAppsState(): LyricAppsState {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val feedback = LocalUiFeedback.current
-    val savedPending = stringResource(R.string.settings_saved_pending)
-    return remember(context, scope) { LyricAppsState(context, scope) { feedback?.show(savedPending) } }
 }
 
 /** 偏移显示成带符号的秒数：+0.35 s、-1.2 s。 */

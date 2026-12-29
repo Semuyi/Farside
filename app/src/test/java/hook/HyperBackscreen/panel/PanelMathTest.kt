@@ -63,6 +63,17 @@ class PanelMathTest {
     }
 
     @Test
+    fun headerKeepsRoomForTheIconAndNameWithTwoOrThreeTabs() {
+        fun spacing(labels: Int, tabs: Int) = PanelLayoutMath.headerSpacing(
+            width = 612, labels = labels, brand = 200, tabCount = tabs, preferredGap = 33, minimumGap = 22)
+        assertEquals(PanelLayoutMath.HeaderSpacing(33, false), spacing(160, 2))
+        assertEquals(PanelLayoutMath.HeaderSpacing(33, false), spacing(240, 3))
+        assertEquals(PanelLayoutMath.HeaderSpacing(22, false), spacing(346, 3))
+        assertEquals(PanelLayoutMath.HeaderSpacing(33, true), spacing(347, 3))
+        assertEquals(PanelLayoutMath.HeaderSpacing(16, true), spacing(580, 3))
+    }
+
+    @Test
     fun appColumnsNeverDropBelowThree() {
         assertEquals(3, PanelLayoutMath.appColumns(100f, 128f))
         assertEquals(5, PanelLayoutMath.appColumns(650f, 128f))

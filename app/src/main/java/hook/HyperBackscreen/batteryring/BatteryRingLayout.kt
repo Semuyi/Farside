@@ -25,8 +25,9 @@ internal data class BatteryRingLayout(
     val percentTextWeight: Int,
     /** 是否在未充部分画一圈底轨。 */
     val ringTrackVisible: Boolean,
-    /** 线条样式：连体轮廓 / 上下双环。 */
+    /** 连体轮廓、上下双环或双镜头信息环。 */
     val ringStyle: BatteryRingStyle,
+    val lenses: LensSettings = LensSettings(),
     /** 低电量阈值（百分比）：低于它且未充电时用「低电量」颜色。 */
     val lowThresholdPercent: Int = DEFAULT_LOW_THRESHOLD,
     /** 充电时是否播放沿线条转动的流光。 */
@@ -56,6 +57,10 @@ internal data class BatteryRingLayout(
         Constants.KEY_BATTERY_PERCENT_TEXT_WEIGHT to encode(percentTextWeight),
         Constants.KEY_BATTERY_RING_TRACK to encode(ringTrackVisible),
         Constants.KEY_BATTERY_RING_STYLE to ringStyle.prefValue,
+        Constants.KEY_RING_TOP to lenses.top.key,
+        Constants.KEY_RING_BOTTOM to lenses.bottom.key,
+        Constants.KEY_RING_VALUES to encode(lenses.showValues),
+        Constants.KEY_RING_STEP_GOAL to encode(lenses.stepGoal),
         Constants.KEY_BATTERY_LOW_THRESHOLD to encode(lowThresholdPercent),
         Constants.KEY_BATTERY_CHARGE_SWEEP to encode(chargeSweepEnabled),
         Constants.KEY_BATTERY_PERCENT_SHADOW to encode(percentShadowEnabled),
@@ -235,6 +240,7 @@ internal data class BatteryRingLayout(
                 // 旧版本没有这个键，读到的空值落在默认的连体轮廓上，升级后观感不变。
                 ringStyle = BatteryRingStyle.fromPref(
                     read(Constants.KEY_BATTERY_RING_STYLE)),
+                lenses = LensSettings.read(read),
                 // 旧版本没有这个键，空值落在 20，和之前写死的阈值一致。
                 lowThresholdPercent = clamp(
                     read(Constants.KEY_BATTERY_LOW_THRESHOLD),

@@ -25,10 +25,16 @@ internal fun countEnabledFunctions(
     musicWidgetWhitelistActive: Boolean = false,
     // 背屏视频壁纸三项与背屏实时歌词。
     rearMedia: RearMediaSwitches = RearMediaSwitches(),
+    removeStickyNoteLimit: Boolean = false,
+    fixRearCallButtons: Boolean = false,
+    rearNotifications: Boolean = false,
 ): Int = listOf(
     disableLongPress,
     removeWallpaperLimit,
     removeAppCardLimit,
+    removeStickyNoteLimit,
+    fixRearCallButtons,
+    rearNotifications,
     fixRearScreenApply,
     disableRearScreenCover,
     disableDoubleTapWake,

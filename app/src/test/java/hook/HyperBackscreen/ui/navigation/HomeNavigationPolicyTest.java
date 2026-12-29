@@ -2,12 +2,8 @@ package hook.HyperBackscreen.ui.navigation;
 
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
-
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
 
 public class HomeNavigationPolicyTest {
     @Test
@@ -35,18 +31,15 @@ public class HomeNavigationPolicyTest {
     }
 
     @Test
-    public void floatingBottomBarUsesCompactTabWidth() throws Exception {
-        assertEquals(80, layoutDp("floatingBottomBarItemMinWidthDp"));
+    public void floatingBottomBarUsesCompactTabWidth() {
+        assertEquals(80, HomeNavigationPolicy.floatingBottomBarItemMinWidthDp());
     }
 
     @Test
-    public void mainContentBottomSpacerKeepsLastRowsAboveFloatingBar() throws Exception {
-        assertTrue(layoutDp("mainContentBottomSpacerDp") >= 112);
-    }
-
-    private static int layoutDp(String methodName) throws NoSuchMethodException,
-            InvocationTargetException, IllegalAccessException {
-        Method method = HomeNavigationPolicy.class.getMethod(methodName);
-        return (Integer) method.invoke(null);
+    public void overlappingBottomInsetsUseTheLargestObstruction() {
+        assertEquals(0, HomeNavigationPolicy.bottomInsetPx(0, 0, 0));
+        assertEquals(120, HomeNavigationPolicy.bottomInsetPx(120, 0, 0));
+        assertEquals(300, HomeNavigationPolicy.bottomInsetPx(120, 0, 300));
+        assertEquals(900, HomeNavigationPolicy.bottomInsetPx(120, 900, 300));
     }
 }

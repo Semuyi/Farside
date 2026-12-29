@@ -111,7 +111,7 @@ internal fun AppGlassTopAppBar(
         isContentScrolled = isContentScrolled,
         modifier = modifier,
         contentModifier = contentModifier,
-        progressiveBlur = true,
+        progressiveBlur = barBackdrop != null,
         backdrop = barBackdrop,
         scrollBehavior = scrollBehavior,
         navigationIcon = navigationIcon,

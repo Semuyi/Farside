@@ -168,8 +168,9 @@ private fun rememberQuantizedGravityAngle(): State<Float> {
 private fun rememberGravityRotatedHighlight(
     base: EdgeStroke,
     extraDegrees: Float,
+    gravityAngle: State<Float>?,
 ): State<EdgeStroke> {
-    val gravityAngle = rememberQuantizedGravityAngle()
+    if (gravityAngle == null) return remember(base) { derivedStateOf { base } }
     return remember(gravityAngle, base, extraDegrees) {
         derivedStateOf {
             val basePrimary = base.primary
@@ -314,8 +315,9 @@ internal fun FloatingBottomBar(
     }
 
     // Read .value only inside highlight lambdas (draw phase), never in composition.
-    val baseHighlight = rememberGravityRotatedHighlight(iosIndicatorSpecular, extraDegrees = -45f)
-    val pillHighlight = rememberGravityRotatedHighlight(iosIndicatorSpecular, extraDegrees = 90f)
+    val angle = if (isBlurActive && backdrop != null) rememberQuantizedGravityAngle() else null
+    val baseHighlight = rememberGravityRotatedHighlight(iosIndicatorSpecular, -45f, angle)
+    val pillHighlight = rememberGravityRotatedHighlight(iosIndicatorSpecular, 90f, angle)
 
     val combinedBackdrop = backdrop?.let { rememberCombinedBackdrop(it, tabsBackdrop) }
 

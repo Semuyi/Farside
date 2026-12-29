@@ -30,12 +30,25 @@ import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/** 启动时的三个弹窗：背屏被隐藏的提醒、更新、公告。更新与公告一次只出一个。 */
+internal enum class StartupPrompt { WAIT, WARNING, UPDATE, NOTICES }
+
+internal fun startupPrompt(
+    compatibilityChecked: Boolean, warning: Boolean, updateSettled: Boolean, pending: Boolean,
+): StartupPrompt = when {
+    !compatibilityChecked -> StartupPrompt.WAIT
+    warning -> StartupPrompt.WARNING
+    !updateSettled -> StartupPrompt.WAIT
+    pending -> StartupPrompt.UPDATE
+    else -> StartupPrompt.NOTICES
+}
+
 @Composable
 internal fun StartupDialogs(checkUpdates: Boolean) {
     val context = LocalContext.current
     // Activity 重建（切语言 / 深色模式）后不再重复弹：「本次会话已提示过」存进 saveable 状态。
     var showRearDisplayWarning by rememberSaveable { mutableStateOf(false) }
+    var warningExiting by remember { mutableStateOf(false) }
+    var updateExiting by remember { mutableStateOf(false) }
     var rearDisplayWarningChecked by rememberSaveable { mutableStateOf(false) }
     var startupUpdateChecked by rememberSaveable { mutableStateOf(false) }
     var pendingUpdate by remember { mutableStateOf<UpdateInfo?>(null) }
@@ -60,9 +73,12 @@ internal fun StartupDialogs(checkUpdates: Boolean) {
         UpdateChecker.reportInstalledIfUpdated(context)
         if (checkUpdates && !startupUpdateChecked) {
             val result = UpdateChecker.check(context)
-            if (result is UpdateCheckResult.Available) pendingUpdate = result.info
-            // 失败不算「已检查」：下次重建时还可以再试一次。
-            if (result != UpdateCheckResult.Failed) startupUpdateChecked = true
+            // 有更新时在用户关闭后才记录已处理。重建时重新检查，进程内可复用检查结果。
+            when (result) {
+                is UpdateCheckResult.Available -> pendingUpdate = result.info
+                UpdateCheckResult.UpToDate -> startupUpdateChecked = true
+                UpdateCheckResult.Failed -> Unit
+            }
         }
         startupUpdateSettled = true
     }
@@ -74,14 +90,25 @@ internal fun StartupDialogs(checkUpdates: Boolean) {
         launchNotices = notices
     }
 
+    val prompt = startupPrompt(rearDisplayWarningChecked, showRearDisplayWarning || warningExiting,
+        startupUpdateSettled, pendingUpdate != null || updateExiting)
+    fun closeWarning() {
+        warningExiting = true
+        showRearDisplayWarning = false
+    }
     UpdateDialog(
-        update = pendingUpdate,
-        onDismiss = { pendingUpdate = null }
+        update = pendingUpdate.takeIf { prompt == StartupPrompt.UPDATE },
+        onDismiss = {
+            startupUpdateChecked = true
+            updateExiting = true
+            pendingUpdate = null
+        },
+        onDismissFinished = { updateExiting = false },
     )
 
     NoticeLaunchDialog(
         notices = launchNotices,
-        allowed = startupUpdateSettled && pendingUpdate == null && !showRearDisplayWarning,
+        allowed = prompt == StartupPrompt.NOTICES,
         mutedIds = mutedNoticeIds,
         onSetMuted = { id, muted ->
             NoticeCenter.setMuted(context, id, muted)
@@ -96,7 +123,8 @@ internal fun StartupDialogs(checkUpdates: Boolean) {
     AppDialog(
         show = showRearDisplayWarning,
         title = stringResource(R.string.compat_rear_display_hidden_title),
-        onDismissRequest = { showRearDisplayWarning = false }
+        onDismissRequest = ::closeWarning,
+        onDismissFinished = { warningExiting = false }
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -109,7 +137,7 @@ internal fun StartupDialogs(checkUpdates: Boolean) {
             )
             DialogButtonRow(
                 primaryText = stringResource(R.string.common_confirm),
-                onPrimary = { showRearDisplayWarning = false }
+                onPrimary = ::closeWarning
             )
         }
     }

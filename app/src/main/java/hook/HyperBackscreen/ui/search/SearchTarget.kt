@@ -23,6 +23,7 @@ internal enum class SearchTarget(
     @get:StringRes val titleRes: Int,
     @get:StringRes val summaryRes: Int? = null,
     val anchored: Boolean = true,
+    val aliases: List<String> = emptyList(),
 ) {
     ENABLE_18_PRO(emptyList(), R.string.home_enable_18_pro_features_title),
 
@@ -44,6 +45,11 @@ internal enum class SearchTarget(
 
     REAR_CONTENT(listOf(RearContent), R.string.rear_content_title, R.string.rear_content_summary, anchored = false),
     REMOVE_APP_CARD_LIMIT(listOf(RearContent), R.string.home_remove_app_card_limit_title),
+    REMOVE_STICKY_NOTE_LIMIT(
+        listOf(RearContent), R.string.home_remove_sticky_note_limit_title,
+        R.string.home_remove_sticky_note_limit_summary,
+        aliases = listOf("背屏便签", "背屏便笺", "背屏便利贴", "sticky notes"),
+    ),
     DISABLE_REAR_COVER(listOf(RearContent), R.string.config_disable_rear_cover_title),
     FACE_ENROLLMENT_COMPAT(listOf(RearContent), R.string.face_enrollment_compat_title, R.string.face_enrollment_compat_summary),
     MUSIC_CARD(listOf(RearContent), R.string.rear_music_card_title, R.string.rear_music_card_summary),
@@ -54,6 +60,10 @@ internal enum class SearchTarget(
     LYRIC_SOURCE(listOf(RearContent), R.string.rear_lyric_source_title),
     LYRIC_IN_AOD(listOf(RearContent), R.string.rear_lyric_in_aod_title, R.string.rear_lyric_in_aod_summary),
     LIVE_UPDATE(listOf(RearContent), R.string.rear_live_update_title),
+    CALL_BUTTONS(listOf(RearContent), R.string.rear_call_buttons, R.string.rear_call_buttons_summary,
+        aliases = listOf("电话", "来电", "接电话", "拒绝来电", "挂电话", "接听", "拒接", "挂断", "免提", "通话按钮")),
+    NOTIFICATIONS(listOf(RearContent), R.string.rear_notice_title, R.string.rear_notice_summary,
+        aliases = listOf("消息", "通知权限", "通知使用权", "通知应用", "快捷回复")),
     REAR_WIDGETS(listOf(RearContent), R.string.rear_widgets_title),
 
     LYRIC_DISPLAY(listOf(RearContent, RearLyricDisplay), R.string.rear_lyric_display_title, R.string.rear_lyric_display_summary, anchored = false),
@@ -73,7 +83,9 @@ internal enum class SearchTarget(
     REAR_RECORD(listOf(RearDesktop), R.string.rear_record_title),
     REAR_RECORD_SHELL(listOf(RearDesktop), R.string.rear_record_shell_title, R.string.rear_record_shell_summary),
 
-    BATTERY_RING(listOf(BatteryColor), R.string.function_battery_color_title, anchored = false),
+    BATTERY_RING(listOf(BatteryColor), R.string.function_battery_color_title, anchored = false,
+        aliases = listOf("背屏电量环", "双镜头信息环", "上方镜头", "下方镜头", "充电功率", "USB 输入功率",
+            "音乐进度", "未清通知", "倒计时", "当天进度", "小时进度", "运动步数", "当日步数", "battery ring", "steps", "countdown")),
 
     MODULE_ENTRY(listOf(Settings), R.string.config_module_entry_title),
     APP_CARD_ENTRY(listOf(Settings), R.string.config_enable_app_card_title, R.string.config_enable_app_card_summary),
@@ -103,6 +115,40 @@ internal enum class SearchTarget(
             MUSIC_CARD_COLOR, MUSIC_CARD_PROGRESS -> MUSIC_CARD
             LYRIC_SOURCE, LYRIC_IN_AOD -> REAR_LYRIC
             KEY_COLOR -> MONET
+            else -> null
+        }
+
+    fun visibleTarget(music: Boolean, lyric: Boolean, monet: Boolean): SearchTarget = when (fallback) {
+        MUSIC_CARD -> if (music) this else MUSIC_CARD
+        REAR_LYRIC -> if (lyric) this else REAR_LYRIC
+        MONET -> if (monet) this else MONET
+        else -> this
+    }
+
+    val groupKey: String?
+        get() = when (this) {
+            SCREEN_OFF_TIMEOUT, KEEP_ON_IN_GAME -> "sleep"
+            SCREEN_SCHEDULE -> "schedule"
+            DOUBLE_TAP_WAKE, DOUBLE_TAP_SLEEP -> "double_tap"
+            DISABLE_LONG_PRESS, AUTO_WALLPAPER, REMOVE_WALLPAPER_LIMIT, FIX_APPLY -> "wallpaper"
+            VIDEO_RESUME, VIDEO_UNLOCK_LIMITS, VIDEO_KEEP_AUDIO -> "video_wallpaper"
+            REMOVE_APP_CARD_LIMIT, REMOVE_STICKY_NOTE_LIMIT, CALL_BUTTONS, DISABLE_REAR_COVER,
+            FACE_ENROLLMENT_COMPAT -> "content_options"
+            MUSIC_CARD, MUSIC_CARD_PROGRESS, MUSIC_CARD_COLOR, MUSIC_WHITELIST -> "card"
+            REAR_LYRIC, LYRIC_SOURCE, LYRIC_IN_AOD -> "lyric"
+            NOTIFICATIONS -> "notification_center"
+            LIVE_UPDATE -> "notifications"
+            REAR_WIDGETS -> "widgets"
+            LYRIC_SUBTITLE, LYRIC_SIZE, LYRIC_ALIGN, LYRIC_EMPTY -> "style"
+            LYRIC_APPS -> "apps_header"
+            DESKTOP_DENSITY, CAST_DENSITY, AVOID_CAMERA, DISPLAY_RESET -> "density"
+            REAR_CAST, CAST_SLEEP_MAIN -> "cast_usage"
+            REAR_RECORD, REAR_RECORD_SHELL -> "recording"
+            MONET, KEY_COLOR -> "color"
+            TOP_BAR_BLUR, BOTTOM_BAR_STYLE, BOTTOM_BAR_BLUR, FUNCTION_COUNT -> "bars"
+            SWIPE_BACK, PAGE_SCALE -> "interaction"
+            MODULE_ENTRY, APP_CARD_ENTRY, HIDE_LAUNCHER_ICON, LANGUAGE, BACKUP, RESTORE -> "settings"
+            ENABLE_18_PRO -> "function"
             else -> null
         }
 

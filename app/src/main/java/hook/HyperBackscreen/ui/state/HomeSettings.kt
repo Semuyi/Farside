@@ -46,10 +46,16 @@ internal data class HomeSettings(
     val removeWallpaperLimit: Boolean,
     val enableAppCard: Boolean,
     val removeAppCardLimit: Boolean,
+    val removeStickyNoteLimit: Boolean,
+    val fixRearCallButtons: Boolean,
+    val rearNotifications: Boolean,
+    val rearNotificationApps: String,
     val fixRearScreenApply: Boolean,
     val faceEnrollmentCompat: Boolean,
     val keepRearScreenOnInGame: Boolean,
     val rearMedia: RearMediaSwitches,
+    val lyricStyle: String,
+    val lyricApps: String,
     val disableRearScreenCover: Boolean,
     val themeSettingsShortcut: Boolean,
     val settingsEntry: String,
@@ -59,7 +65,7 @@ internal data class HomeSettings(
     val musicWidgetWhitelistPackages: String,
 ) {
     /** 主界面「已开启功能数」。系统已原生支持的解锁项置灰，不计入。 */
-    fun enabledFunctionCount(batteryRingSupported: Boolean, native18ProFeatures: Boolean): Int =
+    fun enabledFunctionCount(batteryRingSupported: Boolean, native18ProFeatures: Boolean, callFixAvailable: Boolean = false): Int =
         countEnabledFunctions(
             enableBatteryRing = enableBatteryRing,
             batteryRingSupported = batteryRingSupported,
@@ -67,6 +73,9 @@ internal data class HomeSettings(
             disableLongPress = disableLongPress,
             removeWallpaperLimit = removeWallpaperLimit,
             removeAppCardLimit = removeAppCardLimit,
+            removeStickyNoteLimit = removeStickyNoteLimit,
+            fixRearCallButtons = fixRearCallButtons && callFixAvailable,
+            rearNotifications = rearNotifications,
             autoWallpaperEnabled = autoWallpaperInterval != 0,
             rearScreenOffTimeoutActive = rearScreenOffTimeout != RearScreenOffTimeout.SYSTEM
                     || rearScreenSchedule.enabled,
@@ -103,9 +112,15 @@ internal data class HomeSettings(
                 removeWallpaperLimit = values.removeWallpaperLimit,
                 enableAppCard = values.enableAppCard,
                 removeAppCardLimit = values.removeAppCardLimit,
+                removeStickyNoteLimit = values.removeStickyNoteLimit,
+                fixRearCallButtons = values.fixRearCallButtons,
+                rearNotifications = values.rearNotifications,
+                rearNotificationApps = values.rearNotificationApps,
                 fixRearScreenApply = values.fixRearScreenApply,
                 faceEnrollmentCompat = values.faceEnrollmentCompat,
                 keepRearScreenOnInGame = values.keepRearScreenOnInGame,
+                lyricStyle = values.rearLyricStyle,
+                lyricApps = values.rearLyricApps,
                 rearMedia = RearMediaSwitches(
                     videoResume = values.rearVideoResume,
                     videoUnlockLimits = values.rearVideoUnlockLimits,
@@ -144,6 +159,10 @@ internal data class HomeSettings(
                 Constants.KEY_BATTERY_PERCENT_TEXT_WEIGHT to values.batteryPercentTextWeight,
                 Constants.KEY_BATTERY_RING_TRACK to values.batteryRingTrack,
                 Constants.KEY_BATTERY_RING_STYLE to values.batteryRingStyle,
+                Constants.KEY_RING_TOP to values.ringTop,
+                Constants.KEY_RING_BOTTOM to values.ringBottom,
+                Constants.KEY_RING_VALUES to values.ringShowValues,
+                Constants.KEY_RING_STEP_GOAL to values.ringStepGoal,
                 Constants.KEY_BATTERY_LOW_THRESHOLD to values.batteryLowThreshold,
                 Constants.KEY_BATTERY_CHARGE_SWEEP to values.batteryChargeSweep,
                 Constants.KEY_BATTERY_PERCENT_SHADOW to values.batteryPercentShadow,

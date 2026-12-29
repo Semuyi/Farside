@@ -845,6 +845,11 @@ public final class SubScreenCenterHooks {
                     Object inAod = chain.getArgs().isEmpty() ? null : chain.getArgs().get(0);
                     if (inAod instanceof Boolean) {
                         try {
+                            SwipePanelHost.onAodChanged((Boolean) inAod);
+                        } catch (Throwable error) {
+                            module.log(Log.DEBUG, Constants.LOG_TAG, "Panel AOD sync failed: " + error);
+                        }
+                        try {
                             RearLyricHost.onAodChanged((Boolean) inAod);
                         } catch (Throwable error) {
                             module.log(Log.DEBUG, Constants.LOG_TAG, "Rear lyric AOD sync failed: " + error);

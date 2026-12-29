@@ -36,6 +36,16 @@ public final class PreferenceBridgeProvider extends ContentProvider {
             result.putBoolean(Constants.EXTRA_PREFERENCE_ACCEPTED, false);
             return result;
         }
+        if (RearPanelData.METHOD.equals(method)) {
+            if (context == null || !Constants.TARGET_PACKAGE.equals(getCallingPackage())
+                    || Binder.getCallingUid() / 100000 != Process.myUid() / 100000) return result;
+            long identity = Binder.clearCallingIdentity();
+            try {
+                return RearPanelData.query(context, arg, extras);
+            } finally {
+                Binder.restoreCallingIdentity(identity);
+            }
+        }
         if (Constants.PANEL_DIAGNOSTIC_METHOD_APPEND.equals(method)) {
             String message = extras != null
                     ? extras.getString(Constants.EXTRA_DIAGNOSTIC_MESSAGE)

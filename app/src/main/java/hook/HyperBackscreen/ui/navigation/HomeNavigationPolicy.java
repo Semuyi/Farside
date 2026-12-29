@@ -29,7 +29,7 @@ public final class HomeNavigationPolicy {
         return 80;
     }
 
-    public static int mainContentBottomSpacerDp() {
-        return 120;
+    public static int bottomInsetPx(int systemBars, int ime, int measuredBar) {
+        return Math.max(systemBars, Math.max(ime, measuredBar));
     }
 }

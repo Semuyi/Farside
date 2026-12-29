@@ -1,7 +1,10 @@
 package hook.HyperBackscreen.ui
 
 import android.graphics.Color
+import android.app.ActivityManager
+import androidx.compose.ui.graphics.toArgb
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.LocalActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -15,6 +18,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
@@ -28,6 +33,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import hook.HyperBackscreen.app.ModuleApp
 import hook.HyperBackscreen.ui.components.LocalRootBackdrop
+import hook.HyperBackscreen.ui.components.LocalModalBackground
+import hook.HyperBackscreen.ui.components.ModalBackground
 import hook.HyperBackscreen.ui.components.LocalUiFeedback
 import hook.HyperBackscreen.ui.components.UiFeedback
 import hook.HyperBackscreen.ui.components.rememberUiFeedback
@@ -60,8 +67,9 @@ internal fun RearScreenApp() {
             containerColor = androidx.compose.ui.graphics.Color.Transparent,
             contentWindowInsets = WindowInsets(0, 0, 0, 0)
         ) { _ ->
-            CompositionLocalProvider(LocalRootBackdrop provides rootBackdrop) {
-                Box(Modifier.fillMaxSize().layerBackdrop(rootBackdrop)) {
+            val modal = remember { ModalBackground() }
+            CompositionLocalProvider(LocalRootBackdrop provides rootBackdrop, LocalModalBackground provides modal) {
+                Box(with(modal) { Modifier.fillMaxSize().layerBackdrop(rootBackdrop).modalBackground() }) {
                     HomeScreen(controller = controller, onRestorePreferences = pickBackup)
                 }
                 StartupDialogs(checkUpdates = controller.app.checkUpdates)
@@ -79,8 +87,9 @@ private fun rememberHomeController(feedback: UiFeedback): HomeController {
     val resources by rememberUpdatedState(LocalResources.current)
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
+    val whitelistDirty = rememberSaveable { mutableStateOf(false) }
     val controller = remember(context, scope, feedback) {
-        HomeController(context, scope, feedback) { resources }
+        HomeController(context, scope, feedback, whitelistDirty) { resources }
     }
     LaunchedEffect(controller) { controller.loadLauncherIconState() }
     LaunchedEffect(controller) { controller.awaitActivation() }
@@ -119,6 +128,16 @@ private fun AppTheme(feedback: UiFeedback, content: @Composable () -> Unit) {
         // miuix 的 Colors 实例在主题内保持不变、各色值是快照状态：用 derivedStateOf 跟踪读到的色值，
         // 换主题、切明暗时项目颜色跟着重算。
         val scheme = MiuixTheme.colorScheme
+        val taskColor = scheme.surface.toArgb()
+        val activity = LocalActivity.current
+        LaunchedEffect(activity, taskColor) {
+            activity?.setTaskDescription(ActivityManager.TaskDescription.Builder()
+                .setPrimaryColor(taskColor)
+                .setBackgroundColor(taskColor)
+                .setStatusBarColor(taskColor)
+                .setNavigationBarColor(taskColor)
+                .build())
+        }
         val dynamicColor = MiuixTheme.isDynamicColor
         val projectColors by remember(scheme, dynamicColor) {
             derivedStateOf { appColors(scheme, dynamicColor) }

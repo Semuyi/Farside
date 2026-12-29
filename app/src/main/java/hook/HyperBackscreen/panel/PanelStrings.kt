@@ -38,6 +38,14 @@ internal class PanelStrings(context: Context, allowModuleResources: Boolean) {
         if (chinese) "自定义 · $minutes 分钟" else "Custom · $minutes minutes"
     }
 
+    fun noticeCount(count: Int): String = runCatching {
+        moduleContext?.resources?.getQuantityString(R.plurals.panel_notice_count, count, count)
+    }.getOrNull() ?: when {
+        chinese -> "共 $count 条"
+        count == 1 -> "1 alert"
+        else -> "$count alerts"
+    }
+
     val restartRequired = get(R.string.panel_restart_required, "请重启背屏作用域", "Please restart the rear screen scope")
     val saveFailed = get(R.string.panel_save_failed, "保存失败，请在主应用中修改", "Save failed, change it in the app")
     val longPressTitle = get(R.string.panel_tile_long_press, "长按换壁纸", "Long-press switch")
@@ -46,10 +54,10 @@ internal class PanelStrings(context: Context, allowModuleResources: Boolean) {
     val wallpaperLimitTitle = get(R.string.panel_tile_wallpaper_limit, "壁纸数量上限", "Wallpaper limit")
     val wallpaperLimitOn = get(R.string.panel_tile_wallpaper_limit_on, "已移除", "Removed")
     val wallpaperLimitOff = get(R.string.panel_tile_wallpaper_limit_off, "最多 15 张", "Up to 15")
-    val batteryRingTitle = get(R.string.panel_tile_battery, "背屏电量", "Battery ring")
+    val batteryRingTitle = get(R.string.panel_tile_battery, "背屏信息环", "Camera rings")
     val batteryRingOn = get(R.string.panel_tile_battery_on, "显示", "Shown")
     val batteryRingOff = get(R.string.panel_tile_battery_off, "隐藏", "Hidden")
-    val ringStyleTitle = get(R.string.panel_tile_ring_style, "电量环样式", "Ring style")
+    val ringStyleTitle = get(R.string.panel_tile_ring_style, "信息环样式", "Ring style")
     val offTimeoutTitle = get(R.string.panel_tile_off_timeout, "息屏时间", "Screen timeout")
     val autoWallpaperTitle = get(R.string.panel_tile_auto_wallpaper, "定时换壁纸", "Auto wallpaper")
     val appCardLimitTitle = get(R.string.panel_tile_app_card_limit, "应用卡数量上限", "App card limit")
@@ -65,6 +73,28 @@ internal class PanelStrings(context: Context, allowModuleResources: Boolean) {
     val castToRear = get(R.string.panel_tile_rear_cast_to_rear, "切到背屏", "To rear")
     val castToMain = get(R.string.panel_tile_rear_cast_to_main, "拉回主屏", "Back to main")
     val tabApps = get(R.string.panel_tab_apps, "应用", "Apps")
+    val tabNotices = get(R.string.panel_tab_notices, "通知", "Alerts")
+    val noticeUnlock = get(R.string.panel_notice_unlock, "解锁手机后查看通知", "Unlock your phone to view notifications")
+    val noticeLoad = get(R.string.panel_notice_load, "正在读取通知", "Loading notifications")
+    val noticeEmpty = get(R.string.panel_notice_empty, "暂无可查看的通知", "No notifications to show")
+    val noticeAccess = get(R.string.panel_notice_access, "请在 Farside 中开启通知中心并允许通知使用权",
+        "Enable the notification center and grant access in Farside")
+    val noticeRetry = get(R.string.panel_notice_retry, "重新加载", "Reload")
+    val noticeClear = get(R.string.panel_notice_clear, "清除", "Dismiss")
+    val noticeClearAll = get(R.string.panel_notice_clear_all, "一键清除", "Clear all")
+    val noticeReply = get(R.string.panel_notice_reply, "快捷回复", "Reply")
+    val noticeSend = get(R.string.panel_notice_send, "确认发送", "Send reply")
+    val noticeCancel = get(R.string.panel_notice_cancel, "取消", "Cancel")
+    val noticeDone = get(R.string.panel_notice_done, "已提交回复", "Reply submitted")
+    val noticeChanged = get(R.string.panel_notice_changed, "通知已更新或操作不可用", "Notification changed or action unavailable")
+    val noticePrevious = get(R.string.panel_notice_previous, "上一页", "Previous")
+    val noticeNext = get(R.string.panel_notice_next, "下一页", "Next")
+    val replies = listOf(
+        get(R.string.panel_notice_yes, "好的", "OK"),
+        get(R.string.panel_notice_received, "收到", "Got it"),
+        get(R.string.panel_notice_later, "稍后回复", "Talk later"),
+        get(R.string.panel_notice_soon, "马上到", "Almost there"),
+    )
     val tabSettings = get(R.string.panel_tab_settings, "设置", "Settings")
     val systemSettingsTitle = get(R.string.panel_section_system_settings, "系统设置", "System settings")
     val moduleSettingsTitle = get(R.string.panel_section_module_settings, "模块设置", "Module settings")

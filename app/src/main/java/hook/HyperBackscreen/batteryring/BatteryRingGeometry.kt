@@ -160,7 +160,7 @@ internal object BatteryRingGeometry {
          */
         fun ringPaths(style: BatteryRingStyle, scalePercent: Int): List<Path> = when (style) {
             BatteryRingStyle.CONTOUR -> listOf(contourPath(scalePercent))
-            BatteryRingStyle.TWIN -> twinRingRectsProvider().map { rect ->
+            BatteryRingStyle.TWIN, BatteryRingStyle.INFO -> twinRingRectsProvider().map { rect ->
                 scaleAboutCenter(ringPath(rect), scalePercent)
             }
         }

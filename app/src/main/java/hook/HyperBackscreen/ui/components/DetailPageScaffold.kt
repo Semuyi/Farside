@@ -19,7 +19,16 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.LayoutDirection
+import hook.HyperBackscreen.ui.theme.currentTopBarBlur
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -27,11 +36,17 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import hook.HyperBackscreen.R
-import hook.HyperBackscreen.ui.search.SearchScrollEffect
+import hook.HyperBackscreen.ui.search.searchScrollRequest
+import hook.HyperBackscreen.ui.search.SearchGroups
 import hook.HyperBackscreen.ui.theme.HomeUiTokens
 import top.yukonga.miuix.kmp.basic.ButtonColors
 import top.yukonga.miuix.kmp.basic.Icon
@@ -61,12 +76,10 @@ internal fun DetailPageScaffold(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     topSpacing: Dp = HomeUiTokens.DetailListTopSpacing,
+    filterKey: Any? = null,
     actions: @Composable RowScope.() -> Unit = {},
-    overlay: @Composable BoxScope.() -> Unit = {},
-    /**
-     * 固定在顶栏下方、不随列表滚动的区域（例如电量页的背屏预览）。
-     * 列表在它下面单独滚动，所以调下面的参数时预览始终可见。
-     */
+    overlay: (@Composable BoxScope.() -> Unit)? = null,
+    /** 顶栏下方的预览区，短窗口中作为列表首项。 */
     pinnedHeader: (@Composable () -> Unit)? = null,
     /**
      * 并进顶栏玻璃里的固定区域（[TopBarTabs]、[TopBarSearchField]）：属于顶栏，列表从它下面滑过，
@@ -79,19 +92,31 @@ internal fun DetailPageScaffold(
 ) {
     val restartMenu = rememberScopeRestartMenuState(restartScopes)
     val listState = rememberLazyListState()
-    // 从功能页搜索跳过来时，翻到要定位的那一行。
-    SearchScrollEffect(listState)
+    val previousFilter = remember(listState) { androidx.compose.runtime.mutableStateOf(filterKey) }
+    LaunchedEffect(filterKey) {
+        if (previousFilter.value != filterKey) {
+            previousFilter.value = filterKey
+            listState.requestScrollToItem(0)
+        }
+    }
     val scrollBehavior = rememberPageScrollBehavior()
     val isContentScrolled by rememberContentScrolled(scrollBehavior, listState)
     val surfaceColor = MiuixTheme.colorScheme.surface
     // 顶栏采样列表内容，顶栏本身处于采样范围之外。
     val backdrop = rememberLayerBackdrop(backgroundColor = surfaceColor)
+    val menuBackdrop = if (restartMenu != null || overlay != null) {
+        rememberLayerBackdrop(backgroundColor = surfaceColor)
+    } else null
+    val blur = currentTopBarBlur
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val bottom = pageBottom()
 
     val overlayHost = remember { OverlayHost() }
     Box(modifier = modifier.fillMaxSize().onPlaced { overlayHost.coordinates = it }) {
     CompositionLocalProvider(LocalOverlayHost provides overlayHost) {
     Scaffold(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().then(if (menuBackdrop != null) Modifier.layerBackdrop(menuBackdrop) else Modifier),
+        contentWindowInsets = pageInsets.only(WindowInsetsSides.Vertical),
         containerColor = MiuixTheme.colorScheme.surface,
         topBar = {
             AppGlassTopAppBar(
@@ -103,6 +128,7 @@ internal fun DetailPageScaffold(
                     TopBarIconButton(onClick = onBack) {
                         Icon(
                             painter = rememberSymbolPainter(MiuixIcons.Symbol.ChevronBackward, defaultSize = 28.dp),
+                            modifier = Modifier.graphicsLayer { scaleX = if (rtl) -1f else 1f },
                             contentDescription = stringResource(R.string.common_back),
                             tint = MiuixTheme.colorScheme.onBackground
                         )
@@ -116,42 +142,51 @@ internal fun DetailPageScaffold(
             )
         }
     ) { paddingValues ->
-        CompositionLocalProvider(LocalPageBackdrop provides backdrop) {
-        Column(modifier = Modifier.fillMaxSize().layerBackdrop(backdrop)) {
-            if (pinnedHeader != null) {
-                Spacer(Modifier.height(paddingValues.calculateTopPadding()))
-                Box(modifier = Modifier.padding(horizontal = 12.dp)) { pinnedHeader() }
+        CompositionLocalProvider(LocalPageBackdrop provides menuBackdrop) {
+        BoxWithConstraints(Modifier.fillMaxSize()
+            .then(if (blur) Modifier.layerBackdrop(backdrop) else Modifier)
+            .windowInsetsPadding(pageInsets.only(WindowInsetsSides.Horizontal))) {
+            val top = paddingValues.calculateTopPadding()
+            val limit = if (pinnedHeader != null) previewHeight(maxHeight - top - bottom) else null
+            val scrollingPreview = limit == null && pinnedHeader != null
+            val leading = (if (scrollingPreview) 1 else 0) + (if (topSpacing > 0.dp) 1 else 0)
+            val search = searchScrollRequest(listState, leading)
+            val listPadding = PaddingValues(start = 12.dp, end = 12.dp,
+                top = if (limit == null) top else 0.dp, bottom = bottom + HomeUiTokens.DetailListBottomSpacing)
+        Column(Modifier.fillMaxSize()) {
+            if (limit != null && pinnedHeader != null) {
+                Spacer(Modifier.height(top))
+                Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp).heightIn(max = limit),
+                    contentAlignment = Alignment.Center) { pinnedHeader() }
             }
             LazyColumn(
                 state = listState,
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
+                    .consumeWindowInsets(listPadding)
                     .scrollEndHaptic()
                     .pageOverscroll(scrollBehavior),
                 overscrollEffect = null,
                 // 左右留白放进 contentPadding 而不是给列表本身加 padding：列表边界会裁掉卡片阴影，
                 // 留白在列表外时卡片阴影左右两侧会被切成一条竖直的灰边。
-                contentPadding = PaddingValues(
-                    start = 12.dp,
-                    end = 12.dp,
-                    top = if (pinnedHeader != null) 0.dp else paddingValues.calculateTopPadding()
-                )
+                contentPadding = listPadding
             ) {
+                if (scrollingPreview) {
+                    item(key = "detail_preview") { pinnedHeader() }
+                }
                 if (topSpacing > 0.dp) {
                     item(key = "detail_top_spacer") { Spacer(Modifier.height(topSpacing)) }
                 }
-                content()
-                item(key = "detail_bottom_spacer") {
-                    Spacer(Modifier.height(HomeUiTokens.DetailListBottomSpacing).navigationBarsPadding())
-                }
+                if (search == null) content() else content(SearchGroups(this, search))
             }
         }
         }
+        }
     }
     }
-    CompositionLocalProvider(LocalPageBackdrop provides backdrop) {
-        overlay()
+    CompositionLocalProvider(LocalPageBackdrop provides menuBackdrop) {
+        overlay?.invoke(this)
         if (restartMenu != null) ScopeRestartOverlay(restartMenu)
     }
     }
@@ -188,7 +223,7 @@ internal fun Modifier.onBoundsInOverlay(onBounds: (Rect) -> Unit): Modifier {
 
 /**
  * 弹窗底部的玻璃材质按钮行，从左到右：[tertiaryText]（可选，例如「恢复默认」）、[secondaryText]（可选，通常是「取消」）、
- * 主按钮。三颗按钮时收窄按钮左右内边距，文字保持一行。
+ * 主按钮。按钮文字超过等宽空间时纵向排列。
  */
 @Composable
 internal fun DialogButtonRow(
@@ -200,42 +235,43 @@ internal fun DialogButtonRow(
     tertiaryText: String? = null,
     onTertiary: () -> Unit = {},
     primaryEnabled: Boolean = true,
-    primaryColors: ButtonColors = GlassDialogButtonDefaults.buttonColors(GlassDialogButtonRole.Primary),
+    primaryRole: GlassDialogButtonRole = GlassDialogButtonRole.Primary,
+    primaryColors: ButtonColors = GlassDialogButtonDefaults.buttonColors(primaryRole),
 ) {
     val insideMargin = if (tertiaryText != null) CompactDialogButtonMargin else GlassDialogButtonDefaults.InsideMargin
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)
-    ) {
-        if (tertiaryText != null) {
+    val measurer = rememberTextMeasurer()
+    val direction = LocalLayoutDirection.current
+    val labels = listOfNotNull(tertiaryText, secondaryText, primaryText)
+    val style = MiuixTheme.textStyles.button
+    val enabled = LocalDialogEnabled.current
+    val last = LocalDialogLast.current
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val padding = insideMargin.calculateLeftPadding(direction) + insideMargin.calculateRightPadding(direction)
+        val width = (maxWidth - 12.dp * (labels.size - 1)) / labels.size - padding
+        val available = with(LocalDensity.current) { width.roundToPx() }
+        val vertical = labels.any { measurer.measure(it, style).size.width > available }
+        @Composable
+        fun buttons(size: Modifier) {
+            val end = if (last == null) size else size.focusRequester(last)
+            if (tertiaryText != null) GlassDialogButton(
+                onClick = onTertiary, modifier = size, enabled = enabled, insideMargin = insideMargin,
+            ) { Text(tertiaryText, style = style) }
+            if (secondaryText != null) GlassDialogButton(
+                onClick = onSecondary, modifier = if (primaryEnabled) size else end,
+                enabled = enabled, insideMargin = insideMargin,
+            ) { Text(secondaryText, style = style) }
             GlassDialogButton(
-                onClick = onTertiary,
-                modifier = Modifier.weight(1f),
-                insideMargin = insideMargin,
-            ) { DialogButtonText(tertiaryText) }
+                onClick = onPrimary, modifier = if (primaryEnabled || secondaryText == null) end else size,
+                enabled = enabled && primaryEnabled, role = primaryRole, colors = primaryColors, insideMargin = insideMargin,
+            ) { Text(primaryText, style = style) }
         }
-        if (secondaryText != null) {
-            GlassDialogButton(
-                onClick = onSecondary,
-                modifier = Modifier.weight(1f),
-                insideMargin = insideMargin,
-            ) { DialogButtonText(secondaryText) }
+        if (vertical) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            buttons(Modifier.fillMaxWidth())
+        } else Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            buttons(Modifier.weight(1f))
         }
-        GlassDialogButton(
-            onClick = onPrimary,
-            modifier = Modifier.weight(1f),
-            enabled = primaryEnabled,
-            role = GlassDialogButtonRole.Primary,
-            colors = primaryColors,
-            insideMargin = insideMargin,
-        ) { DialogButtonText(primaryText) }
     }
 }
 
 /** 三颗按钮并排时的左右内边距：默认的 24dp 会让三等分后的按钮放不下四个字。 */
 private val CompactDialogButtonMargin = PaddingValues(horizontal = 8.dp)
-
-@Composable
-private fun DialogButtonText(text: String) {
-    Text(text, style = MiuixTheme.textStyles.button, maxLines = 1, overflow = TextOverflow.Ellipsis)
-}

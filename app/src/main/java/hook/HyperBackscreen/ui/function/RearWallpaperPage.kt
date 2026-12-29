@@ -3,11 +3,12 @@ package hook.HyperBackscreen.ui.function
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -46,13 +47,11 @@ internal fun RearWallpaperPage(
     onRearMediaChange: (RearMediaSwitch, Boolean) -> Unit,
     onBack: () -> Unit,
 ) {
-    var showCustomIntervalDialog by remember { mutableStateOf(false) }
+    var showCustomIntervalDialog by rememberSaveable { mutableStateOf(false) }
     val customInterval = autoWallpaperInterval.takeIf { minutes ->
         minutes > 0 && AutoWallpaperInterval.entries.none { it.minutes == minutes }
     }
-    val customIntervalText = remember(showCustomIntervalDialog) {
-        TextFieldState((customInterval ?: 30).toString())
-    }
+    val customIntervalText = rememberTextFieldState()
 
     DetailPageScaffold(
         title = stringResource(R.string.rear_wallpaper_title),
@@ -82,6 +81,7 @@ internal fun RearWallpaperPage(
                     title = stringResource(R.string.auto_wallpaper_interval_title),
                     onSelectedIndexChange = { index ->
                         if (index == AutoWallpaperInterval.entries.size) {
+                            customIntervalText.setTextAndPlaceCursorAtEnd((customInterval ?: 30).toString())
                             showCustomIntervalDialog = true
                         } else {
                             AutoWallpaperInterval.entries.getOrNull(index)
@@ -162,8 +162,11 @@ internal fun RearWallpaperPage(
                 primaryText = stringResource(R.string.common_confirm),
                 primaryEnabled = minutes != null && minutes in 1..AutoWallpaperRotationPolicy.MAX_INTERVAL_MINUTES,
                 onPrimary = {
-                    minutes?.let(onAutoWallpaperIntervalChange)
+                    if (!showCustomIntervalDialog) return@DialogButtonRow
+                    val value = customIntervalText.text.toString().toIntOrNull() ?: return@DialogButtonRow
+                    if (value !in 1..AutoWallpaperRotationPolicy.MAX_INTERVAL_MINUTES) return@DialogButtonRow
                     showCustomIntervalDialog = false
+                    onAutoWallpaperIntervalChange(value)
                 },
             )
         }

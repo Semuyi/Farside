@@ -1,7 +1,5 @@
 package hook.HyperBackscreen.ui.function
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import hook.HyperBackscreen.ui.components.DialogButtonRow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -9,8 +7,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -25,12 +21,12 @@ import top.yukonga.miuix.kmp.basic.NumberPicker
  */
 @Composable
 internal fun RearScreenScheduleTimeDialog(
-    initialMinutes: Int,
-    onApply: (Int) -> Unit,
+    minutes: Int,
+    onHour: (Int) -> Unit,
+    onMinute: (Int) -> Unit,
+    onApply: () -> Unit,
     onCancel: () -> Unit
 ) {
-    var hour by remember(initialMinutes) { mutableIntStateOf(initialMinutes / 60) }
-    var minute by remember(initialMinutes) { mutableIntStateOf(initialMinutes % 60) }
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
@@ -39,14 +35,14 @@ internal fun RearScreenScheduleTimeDialog(
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             NumberPicker(
-                value = hour,
-                onValueChange = { hour = it },
+                value = minutes / 60,
+                onValueChange = onHour,
                 range = 0..23,
                 modifier = Modifier.weight(1f)
             )
             NumberPicker(
-                value = minute,
-                onValueChange = { minute = it },
+                value = minutes % 60,
+                onValueChange = onMinute,
                 range = 0..59,
                 modifier = Modifier.weight(1f)
             )
@@ -56,7 +52,7 @@ internal fun RearScreenScheduleTimeDialog(
             secondaryText = stringResource(R.string.common_cancel),
             onSecondary = onCancel,
             primaryText = stringResource(R.string.common_confirm),
-            onPrimary = { onApply(hour * 60 + minute) }
+            onPrimary = onApply
         )
     }
 }

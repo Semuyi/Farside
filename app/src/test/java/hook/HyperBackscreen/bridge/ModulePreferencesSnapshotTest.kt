@@ -36,6 +36,7 @@ class ModulePreferencesSnapshotTest {
     @Test fun emptyCachePreservesAllExistingDefaults() {
         val cache = Cache()
         val snapshot = ModulePreferencesSnapshot.read(cache.preferences)
+        assertFalse(snapshot.removeStickyNoteLimit)
         assertEquals(
             ModulePreferencesSnapshot(
                 disableLongPress = PrefsBridge.DEFAULT_DISABLE_LONG_PRESS_EDIT,
@@ -63,6 +64,7 @@ class ModulePreferencesSnapshotTest {
             Constants.KEY_ENABLE_APP_CARD to false,
             Constants.KEY_ENABLE_18_PRO_FEATURES to false,
             Constants.KEY_REMOVE_APP_CARD_LIMIT to false,
+            Constants.KEY_REMOVE_STICKY_NOTE_LIMIT to true,
             Constants.KEY_FIX_REAR_SCREEN_APPLY to true,
             Constants.KEY_DISABLE_REAR_SCREEN_COVER to true,
             Constants.KEY_THEME_SETTINGS_SHORTCUT to false,
@@ -76,6 +78,7 @@ class ModulePreferencesSnapshotTest {
             removeWallpaperLimit = false,
             enableAppCard = false,
             removeAppCardLimit = false,
+            removeStickyNoteLimit = true,
             fixRearScreenApply = true,
             disableRearScreenCover = true,
             themeSettingsShortcut = false,

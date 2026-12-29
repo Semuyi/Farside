@@ -30,6 +30,8 @@ import hook.HyperBackscreen.hook.subscreen.MiPaletteHooks;
 import hook.HyperBackscreen.hook.subscreen.RearAppWidgetHooks;
 import hook.HyperBackscreen.hook.subscreen.RearLyricHooks;
 import hook.HyperBackscreen.hook.subscreen.RearVideoHooks;
+import hook.HyperBackscreen.hook.subscreen.StickyNoteHooks;
+import hook.HyperBackscreen.hook.subscreen.RearCallHooks;
 import hook.HyperBackscreen.hook.subscreen.SubScreenCenterHooks;
 import hook.HyperBackscreen.hook.system.SystemServerHooks;
 import hook.HyperBackscreen.hook.theme.RearVideoImportHooks;
@@ -60,6 +62,7 @@ public class ModuleMain extends XposedModule {
     private final Set<Constructor<?>> installedConstructors = new HashSet<>();
     /** 本进程里各宿主包的安装步骤，键为包名。 */
     private final Map<String, HookSteps> packageHooks = new HashMap<>();
+    private long rearCenterVersion;
 
     // 各作用域的 Hook 实现，随本实例各建一份（LSPosed 每进程一个 ModuleMain）。
     private final SystemServerHooks systemServerHooks = new SystemServerHooks(this);
@@ -159,6 +162,8 @@ public class ModuleMain extends XposedModule {
                     .add("long press", subScreenCenterHooks::installLongPressHooks)
                     .add("app widget gate", subScreenCenterHooks::installSubscreenAppWidgetGateHooks)
                     .add("app card limit", subScreenCenterHooks::installAppCardLimitHook)
+                    .add("sticky note limit", new StickyNoteHooks(this)::install)
+                    .add("rear call controls", loader -> new RearCallHooks(this).install(loader, rearCenterVersion))
                     .add("module entry click", subScreenCenterHooks::installModuleEntryClickHook)
                     .add("quick panel", subScreenCenterHooks::installQuickPanelDispatchHook)
                     .add("selection sync", subScreenCenterHooks::installRearScreenSelectionSyncHook)
@@ -221,6 +226,7 @@ public class ModuleMain extends XposedModule {
         } catch (Throwable error) {
             log(Log.WARN, Constants.LOG_TAG, "Target resolver init failed: " + error);
         }
+        if (Constants.TARGET_PACKAGE.equals(packageName)) rearCenterVersion = versionCode;
         TargetResolver.install(context, apkPath, versionCode, message -> {
             // 定位失败与查询变慢是排障入口，按 WARN 记录，避免被 DEBUG 过滤掉。
             boolean problem = message.startsWith("Target not found")

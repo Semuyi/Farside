@@ -18,6 +18,15 @@ import top.yukonga.miuix.kmp.utils.PressFeedbackType
 internal fun RearContentPage(
     removeAppCardLimit: Boolean,
     onRemoveAppCardLimitChange: (Boolean) -> Unit,
+    removeStickyNoteLimit: Boolean,
+    onRemoveStickyNoteLimitChange: (Boolean) -> Unit,
+    callFixAvailable: Boolean,
+    fixRearCallButtons: Boolean,
+    onFixRearCallButtonsChange: (Boolean) -> Unit,
+    rearNotifications: Boolean,
+    onRearNotificationsChange: (Boolean) -> Unit,
+    notificationApps: String,
+    onChooseNotificationApps: () -> Unit,
     musicWidgetWhitelistPackages: String,
     rearMedia: RearMediaSwitches,
     onRearMediaChange: (RearMediaSwitch, Boolean) -> Unit,
@@ -48,6 +57,22 @@ internal fun RearContentPage(
                     title = stringResource(R.string.home_remove_app_card_limit_title)
                 )
                 SwitchPreference(
+                    modifier = Modifier.searchAnchor(SearchTarget.REMOVE_STICKY_NOTE_LIMIT),
+                    checked = removeStickyNoteLimit,
+                    onCheckedChange = onRemoveStickyNoteLimitChange,
+                    title = stringResource(R.string.home_remove_sticky_note_limit_title),
+                    summary = stringResource(R.string.home_remove_sticky_note_limit_summary),
+                )
+                SwitchPreference(
+                    modifier = Modifier.searchAnchor(SearchTarget.CALL_BUTTONS),
+                    checked = callFixAvailable && fixRearCallButtons,
+                    enabled = callFixAvailable,
+                    onCheckedChange = onFixRearCallButtonsChange,
+                    title = stringResource(R.string.rear_call_buttons),
+                    summary = stringResource(if (callFixAvailable) R.string.rear_call_buttons_summary
+                        else R.string.rear_call_buttons_system),
+                )
+                SwitchPreference(
                     modifier = Modifier.searchAnchor(SearchTarget.DISABLE_REAR_COVER),
                     checked = disableRearScreenCover,
                     onCheckedChange = onDisableRearScreenCoverChange,
@@ -76,6 +101,9 @@ internal fun RearContentPage(
             onWhitelistClick,
             onLyricDisplayClick,
         )
+        item(key = "notification_center") {
+            RearNoticeSettings(rearNotifications, onRearNotificationsChange, notificationApps, onChooseNotificationApps)
+        }
         item(key = "notifications") { RearLiveUpdateSettings() }
         item(key = "widgets") { RearWidgetSettings(onAddWidget) }
     }

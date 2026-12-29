@@ -30,6 +30,37 @@ class RestoreEffectsTest {
     }
 
     @Test
+    fun stickyNoteLimitAppliesOnTheNextAddWithoutRestarting() {
+        val enabled = base.copy(removeStickyNoteLimit = true)
+        assertEquals(RestoreEffects.of(base, base), RestoreEffects.of(base, enabled))
+        assertEquals(RestoreEffects.of(base, base), RestoreEffects.of(enabled, base))
+    }
+
+    @Test
+    fun restoreRefreshesVisibleLensChoicesAndNoticeFilter() {
+        val active = base.copy(enableBatteryRing = true, batteryRingStyle = "info", rearNotifications = true)
+        val changed = active.copy(ringTop = "music", ringBottom = "timer", rearNotificationApps = "example.chat")
+        val effects = RestoreEffects.of(active, changed)
+        assertTrue(effects.refreshRingLayout)
+        assertTrue(effects.refreshNotifications)
+        assertTrue(effects.restartScopes.isEmpty())
+        assertTrue(effects.batteryRingSwitches.isEmpty())
+        assertFalse(RestoreEffects.of(base, changed).refreshRingLayout)
+        assertTrue(RestoreEffects.of(changed, base).refreshNotifications)
+    }
+
+    @Test
+    fun phoneCompatibilityDependsOnHostAndUserChoice() {
+        val enabled = HomeSettings.of(base.copy(fixRearCallButtons = true))
+        val disabled = enabled.copy(fixRearCallButtons = false)
+        val ordinary = disabled.enabledFunctionCount(true, false, true)
+        assertEquals(ordinary, enabled.enabledFunctionCount(true, false, false))
+        assertEquals(ordinary + 1, enabled.enabledFunctionCount(true, false, true))
+        assertEquals(ordinary + 2, enabled.copy(rearNotifications = true).enabledFunctionCount(true, false, true))
+        assertTrue(RestoreEffects.of(base, base.copy(fixRearCallButtons = !base.fixRearCallButtons)).restartScopes.isEmpty())
+    }
+
+    @Test
     fun lyricChangesAreSentToTheHostWithoutRestartingIt() {
         val effects = RestoreEffects.of(
             base, base.copy(enableRearLyric = !base.enableRearLyric, rearLyricSource = "lyricon")

@@ -117,8 +117,14 @@ public final class PrefsBridge {
     public static final String DEFAULT_BATTERY_PERCENT_TEXT_WEIGHT = "700";
     /** 未充部分的底轨，默认不画；"1" 开 / "0" 关。 */
     public static final String DEFAULT_BATTERY_RING_TRACK = "0";
-    /** 线条样式，默认连体轮廓（contour）；另一个取值是上下双环（twin）。 */
+    /** 升级时沿用已有样式，首次选择信息环时显示电量和当天时间进度。 */
     public static final String DEFAULT_BATTERY_RING_STYLE = "contour";
+    public static final String DEFAULT_RING_TOP = "battery";
+    public static final String DEFAULT_RING_BOTTOM = "day";
+    public static final String DEFAULT_RING_VALUES = "1";
+    public static final String DEFAULT_RING_STEP_GOAL = "8000";
+    public static final boolean DEFAULT_REAR_NOTIFICATIONS = false;
+    public static final boolean DEFAULT_FIX_REAR_CALL_BUTTONS = true;
     /** 低电量阈值（百分比），默认 20 与系统电池图标换色点一致。 */
     public static final String DEFAULT_BATTERY_LOW_THRESHOLD = "20";
     public static final String DEFAULT_BATTERY_CHARGE_SWEEP = "1";
@@ -141,6 +147,7 @@ public final class PrefsBridge {
     /** 时间窗内形态：默认「关闭背屏」（黑屏）；`doze` 是停在息屏。 */
     public static final String DEFAULT_REAR_SCREEN_SCHEDULE_MODE = Constants.DEFAULT_REAR_SCREEN_SCHEDULE_MODE;
     public static final boolean DEFAULT_REMOVE_APP_CARD_LIMIT = true;
+    public static final boolean DEFAULT_REMOVE_STICKY_NOTE_LIMIT = false;
     public static final boolean DEFAULT_FIX_REAR_SCREEN_APPLY = false;
     /** 主题商店人脸录入计数兼容；默认关，与旧版「修复背屏壁纸应用失败」默认一致。 */
     public static final boolean DEFAULT_FACE_ENROLLMENT_COMPAT = false;
@@ -350,7 +357,11 @@ public final class PrefsBridge {
         SharedPreferences remote = remote();
         boolean saved = false;
         if (remote != null) {
-            saved = remote.edit().putBoolean(key, value).commit();
+            try {
+                saved = remote.edit().putBoolean(key, value).commit();
+            } catch (RuntimeException error) {
+                Log.w(TAG, "Remote write failed for " + key, error);
+            }
             SharedPreferences.Editor editor = localPrefs.edit().putBoolean(key, value);
             if (saved) {
                 editor.remove(PENDING_UI_PREFIX + key);
@@ -555,10 +566,27 @@ public final class PrefsBridge {
         return readStringForUi(context, key, batteryLayoutDefault(key));
     }
 
-    public static void writeBatteryLayoutFromUi(@NonNull Context context,
-                                                @NonNull String key,
-                                                @NonNull String value) {
-        writeStringFromUi(context, key, value);
+    /** 两个镜头交换内容时一次提交，背屏只重绘一次。 */
+    public static void writeBatteryLayoutFromUi(@NonNull Context context, @NonNull Map<String, String> changes) {
+        if (changes.isEmpty()) return;
+        SharedPreferences prefs = local(context);
+        SharedPreferences.Editor localEditor = prefs.edit();
+        changes.forEach((key, value) -> localEditor.putString(key, value).putString(PENDING_UI_PREFIX + key, value));
+        localEditor.apply();
+        SharedPreferences remote = remote();
+        if (remote == null) return;
+        Context app = context.getApplicationContext();
+        REMOTE_WRITER.execute(() -> {
+            try {
+                SharedPreferences.Editor writer = remote.edit();
+                changes.forEach(writer::putString);
+                if (!writer.commit()) return;
+                changes.forEach((key, value) -> clearPendingIfUnchanged(prefs, key, value));
+                HostSync.ringLayout(app);
+            } catch (Throwable error) {
+                Log.w(TAG, "Ring layout sync failed", error);
+            }
+        });
     }
 
     /** 电量颜色覆盖（Hook 侧）：环的键空串跟随系统，数字的键空串跟随电量环。 */
@@ -898,6 +926,34 @@ public final class PrefsBridge {
 
     public static void writeRemoveAppCardLimitFromUi(@NonNull Context context, boolean enabled) {
         writeFromUi(context, Constants.KEY_REMOVE_APP_CARD_LIMIT, enabled);
+    }
+
+    public static boolean readRemoveStickyNoteLimitForUi(@NonNull Context context) {
+        return readForUi(context, Constants.KEY_REMOVE_STICKY_NOTE_LIMIT, DEFAULT_REMOVE_STICKY_NOTE_LIMIT);
+    }
+
+    public static void writeRemoveStickyNoteLimitFromUi(@NonNull Context context, boolean enabled) {
+        writeFromUi(context, Constants.KEY_REMOVE_STICKY_NOTE_LIMIT, enabled);
+    }
+
+    public static void writeFixRearCallButtonsFromUi(@NonNull Context context, boolean enabled) {
+        writeFromUi(context, Constants.KEY_FIX_REAR_CALL_BUTTONS, enabled);
+    }
+
+    public static boolean shouldFixRearCallButtons(@NonNull XposedModule module) {
+        return readForHook(module, Constants.KEY_FIX_REAR_CALL_BUTTONS, DEFAULT_FIX_REAR_CALL_BUTTONS);
+    }
+
+    public static boolean readRearNotificationsForRemote() {
+        return readRemoteBooleanWithOverride(Constants.KEY_REAR_NOTIFICATIONS, DEFAULT_REAR_NOTIFICATIONS);
+    }
+
+    public static void writeRearNotificationsFromUi(@NonNull Context context, boolean enabled) {
+        writeFromUi(context, Constants.KEY_REAR_NOTIFICATIONS, enabled);
+    }
+
+    public static void writeRearNotificationAppsFromUi(@NonNull Context context, @NonNull String packages) {
+        writeStringFromUi(context, Constants.KEY_REAR_NOTIFICATION_APPS, packages);
     }
 
     public static boolean readFixRearScreenApplyForUi(@NonNull Context context) {
@@ -1407,6 +1463,10 @@ public final class PrefsBridge {
 
     public static boolean shouldRemoveAppCardLimit(@NonNull XposedModule module) {
         return readForHook(module, Constants.KEY_REMOVE_APP_CARD_LIMIT, DEFAULT_REMOVE_APP_CARD_LIMIT);
+    }
+
+    public static boolean shouldRemoveStickyNoteLimit(@NonNull XposedModule module) {
+        return readForHook(module, Constants.KEY_REMOVE_STICKY_NOTE_LIMIT, DEFAULT_REMOVE_STICKY_NOTE_LIMIT);
     }
 
     public static boolean shouldFixRearScreenApply(@NonNull XposedModule module) {
