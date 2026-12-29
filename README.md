@@ -4,7 +4,7 @@
 <h1  align="center">Farside</h1>
 
 <p  align="center">
-  <a href="./README_EN.md">English</a> · <a href="https://github.com/chuan2033/Farside">项目主页</a>
+  <a href="./README_EN.md">English</a> · <a href="https://github.com/Semuyi/Farside">项目主页</a>
 </p>
 
 <p  align="center">
@@ -13,9 +13,9 @@
 </p>
 
 <p  align="center">
-  <a href="https://github.com/chuan2033/Farside/releases"><img alt="GitHub Release" src="https://img.shields.io/github/v/release/chuan2033/Farside?display_name=release"></a>
- <a href="https://github.com/chuan2033/Farside/stargazers"><img alt="GitHub Repo stars" src="https://img.shields.io/github/stars/chuan2033/Farside?style=flat"></a>
- <a href="https://github.com/chuan2033/Farside/issues"><img alt="GitHub Issues" src="https://img.shields.io/github/issues/chuan2033/Farside"></a>
+  <a href="https://github.com/Semuyi/Farside/releases"><img alt="GitHub Release" src="https://img.shields.io/github/v/release/Semuyi/Farside?display_name=release"></a>
+ <a href="https://github.com/Semuyi/Farside/stargazers"><img alt="GitHub Repo stars" src="https://img.shields.io/github/stars/Semuyi/Farside?style=flat"></a>
+ <a href="https://github.com/Semuyi/Farside/issues"><img alt="GitHub Issues" src="https://img.shields.io/github/issues/Semuyi/Farside"></a>
   <a href="https://developer.android.com/"><img src="https://img.shields.io/badge/Android-16%2B-3DDC84?logo=android&logoColor=white" alt="Android"></a>
  <a href="https://github.com/LSPosed/LSPosed"><img src="https://img.shields.io/badge/Framework-LSPosed%20%2F%20Xposed-5C6BC0" alt="Framework"></a>
 </p>
@@ -126,7 +126,7 @@
 
 ## 反馈
 
-复现后立即在「主页 → 日志」生成反馈 ZIP（需 root），经检查后通过 [Issues](https://github.com/chuan2033/Farside/issues) 附上复现步骤与版本。包内含配置、日志、设备信息，以及 `runtime-state.txt` 功能运行状态表（背屏歌词订阅与判定结果、Farside 音乐卡片的挂载与歌词状态、背屏投放与定时关闭等，附正在播放的歌曲包名和歌名），分享前先看一遍。
+复现后立即在「主页 → 日志」生成反馈 ZIP（需 root），经检查后通过 [Issues](https://github.com/Semuyi/Farside/issues) 附上复现步骤与版本。包内含配置、日志、设备信息，以及 `runtime-state.txt` 功能运行状态表（背屏歌词订阅与判定结果、Farside 音乐卡片的挂载与歌词状态、背屏投放与定时关闭等，附正在播放的歌曲包名和歌名），分享前先看一遍。
 
 ## 构建
 

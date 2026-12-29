@@ -163,7 +163,7 @@
     <string name="config_bottom_bar_style_standard">Standard</string>
     <string name="config_bottom_bar_style_floating">Floating</string>
     <string name="config_bottom_bar_style_liquid">iOS Liquid Glass</string>
-    <string name="config_bottom_bar_style_glass">Miuix Glass</string>
+    <string name="config_bottom_bar_style_glass">OS4 Bottom Bar</string>
     <string name="config_bottom_bar_blur_title">Bottom bar blur</string>
     <string name="config_bottom_bar_blur_summary">Enable the bottom bar blur effect</string>
     <string name="config_language_title">Language</string>

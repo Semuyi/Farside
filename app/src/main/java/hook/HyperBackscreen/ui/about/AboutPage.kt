@@ -93,7 +93,7 @@ internal fun AboutPage(
         AboutArrowPreference(
             title = "Farside",
             summary = null,
-            url = "https://github.com/chuan2033/Farside",
+            url = PROJECT_URL,
             startAction = { RowImageIcon(painterResource(R.drawable.ic_github), tinted = true) }
         )
         AboutArrowPreference(

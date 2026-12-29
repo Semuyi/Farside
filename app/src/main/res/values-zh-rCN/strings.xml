@@ -162,7 +162,7 @@
     <string name="config_bottom_bar_style_standard">标准底栏</string>
     <string name="config_bottom_bar_style_floating">悬浮底栏</string>
     <string name="config_bottom_bar_style_liquid">iOS 液态玻璃</string>
-    <string name="config_bottom_bar_style_glass">Miuix 玻璃底栏</string>
+    <string name="config_bottom_bar_style_glass">OS4底栏</string>
     <string name="config_bottom_bar_blur_title">底栏模糊</string>
     <string name="config_bottom_bar_blur_summary">启用底栏的模糊效果</string>
     <string name="config_language_title">语言</string>

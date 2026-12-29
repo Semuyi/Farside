@@ -61,9 +61,12 @@ internal data class TeamMember(
         get() = "https://github.com/$github"
 }
 
+private const val AUTHOR_GITHUB = "Semuyi"
+internal const val PROJECT_URL = "https://github.com/$AUTHOR_GITHUB/Farside"
+
 /** 排序即署名顺序，不按用户名或拼音自动排。 */
 internal val TEAM: List<TeamMember> = listOf(
-    TeamMember(name = "小语义", role = "作者", github = "chuan2033"),
+    TeamMember(name = "小语义", role = "作者", github = AUTHOR_GITHUB),
     TeamMember(name = "川意", role = "UI设计", github = "MiChongs"),
 )
 

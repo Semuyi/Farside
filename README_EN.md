@@ -4,7 +4,7 @@
 <h1  align="center">Farside</h1>
 
 <p  align="center">
-  <a href="./README.md">中文</a> · <a href="https://github.com/chuan2033/Farside">Project</a>
+  <a href="./README.md">中文</a> · <a href="https://github.com/Semuyi/Farside">Project</a>
 </p>
 
 <p  align="center">
@@ -13,9 +13,9 @@
 </p>
 
 <p  align="center">
-  <a href="https://github.com/chuan2033/Farside/releases"><img alt="GitHub Release" src="https://img.shields.io/github/v/release/chuan2033/Farside?display_name=release"></a>
- <a href="https://github.com/chuan2033/Farside/stargazers"><img alt="GitHub Repo stars" src="https://img.shields.io/github/stars/chuan2033/Farside?style=flat"></a>
- <a href="https://github.com/chuan2033/Farside/issues"><img alt="GitHub Issues" src="https://img.shields.io/github/issues/chuan2033/Farside"></a>
+  <a href="https://github.com/Semuyi/Farside/releases"><img alt="GitHub Release" src="https://img.shields.io/github/v/release/Semuyi/Farside?display_name=release"></a>
+ <a href="https://github.com/Semuyi/Farside/stargazers"><img alt="GitHub Repo stars" src="https://img.shields.io/github/stars/Semuyi/Farside?style=flat"></a>
+ <a href="https://github.com/Semuyi/Farside/issues"><img alt="GitHub Issues" src="https://img.shields.io/github/issues/Semuyi/Farside"></a>
   <a href="https://developer.android.com/"><img src="https://img.shields.io/badge/Android-16%2B-3DDC84?logo=android&logoColor=white" alt="Android"></a>
  <a href="https://github.com/LSPosed/LSPosed"><img src="https://img.shields.io/badge/Framework-LSPosed%20%2F%20Xposed-5C6BC0" alt="Framework"></a>
 </p>
@@ -138,7 +138,7 @@ Immediately after reproduction, open Home → Logs and generate a ZIP before rea
 
 Schema 9 includes device/host versions, settings, hook status, a `runtime-state.txt` table of feature runtime states (rear lyric subscription and display verdicts, Farside music card attachment and lyric state, rear casting, scheduled rear screen off; it includes the package and title of the song playing), filtered logs, system diagnostics, resource paths and metadata, editConfig text, and Themes' `rearScreen.db` with WAL/SHM copies. It also includes both AI app-card indexes with an ID comparison, local/remote/pending preference snapshots, appearance settings, and persistent events for panel lifecycle and preference synchronization. The AI database contributes schema information only. Wallpaper image/video bytes are not copied. Archives may contain app selections and other private information; inspect them before sharing.
 
-Complete collection requires root and a `su -M` implementation. Reports record permission failures, timeouts and missing files; a generated ZIP does not guarantee complete collection. Submit reproduction steps, expected/actual behavior, versions and relevant screenshots through [Issues](https://github.com/chuan2033/Farside/issues), attaching a reviewed archive when needed.
+Complete collection requires root and a `su -M` implementation. Reports record permission failures, timeouts and missing files; a generated ZIP does not guarantee complete collection. Submit reproduction steps, expected/actual behavior, versions and relevant screenshots through [Issues](https://github.com/Semuyi/Farside/issues), attaching a reviewed archive when needed.
 
 ## Build
 
