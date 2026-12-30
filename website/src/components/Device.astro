@@ -1,0 +1,97 @@
+---
+import { Image } from 'astro:assets';
+import white from '../assets/popsicle-white.png';
+import black from '../assets/popsicle-black.png';
+import purple from '../assets/popsicle-purple.png';
+import green from '../assets/popsicle-green.png';
+import watch from '../assets/screens/watch.png';
+interface Props { en: boolean }
+const { en } = Astro.props;
+const colors = [
+  { shell:white, label:en?'White':'白色', tone:'#eeeef0', finish:'white' },
+  { shell:black, label:en?'Black':'黑色', tone:'#34363a', finish:'black' },
+  { shell:purple, label:en?'Purple':'紫色', tone:'#b1a4cd', finish:'purple' },
+  { shell:green, label:en?'Green':'绿色', tone:'#b6cfbf', finish:'green' },
+];
+---
+<div class="copy">
+  <slot/>
+  <div class="finishes" role="group" aria-label={en?'Phone color':'机身颜色'}>
+    {colors.map(({label,tone,finish},i)=>(
+      <button data-finish={finish} style={{'--tone':tone}} aria-pressed={i===0} aria-label={label} title={label}></button>
+    ))}
+    <span aria-live="polite">{colors[0].label}</span>
+  </div>
+</div>
+<div class="device">
+    <div class="phone">
+      <Image class="watch" src={watch} loading="eager" fetchpriority="high" quality={96}
+        alt={en?'Xiaomi 17 Pro Max rear clock with charging power and battery level around the cameras':'小米 17 Pro Max 背屏表盘，镜头旁显示充电功率和剩余电量'}/>
+      {colors.map(({shell},i)=>(
+        <Image class="shell" src={shell} width={1210} height={1370} fit="cover" position="top"
+          quality={90} loading="eager" fetchpriority={i ? 'low':'high'} alt="" data-active={String(i===0)}/>
+      ))}
+    </div>
+</div>
+<script>
+  const buttons = document.querySelectorAll<HTMLButtonElement>('.finishes button');
+  const shells = document.querySelectorAll<HTMLImageElement>('.phone .shell');
+  const finishes = document.querySelector<HTMLElement>('.finishes')!;
+  let requested = 0;
+  buttons.forEach((button, index) => button.addEventListener('click', () => {
+    requested = index;
+    const select = () => {
+      if (index !== requested || !shells[index].naturalWidth) return;
+      finishes.style.setProperty('--index',String(index));
+      document.body.style.setProperty('--rear-frame',`url("${shells[index].currentSrc}")`);
+      buttons.forEach((swatch, i) => {
+        swatch.setAttribute('aria-pressed', String(i === index));
+        shells[i].dataset.active = String(i === index);
+      });
+      finishes.querySelector('span')!.textContent = button.title;
+    };
+    if (shells[index].complete) select();
+    else shells[index].addEventListener('load',select,{once:true});
+  }));
+</script>
+<style>
+  .copy {position:relative; z-index:1; padding:clamp(48px,6vw,92px) 0 clamp(76px,8vw,120px)}
+  .device {position:relative; align-self:end; aspect-ratio:1.09}
+  /* 与小米背屏外壳包 full_shell.json 的内容区域一致。 */
+  .phone {
+    position:absolute; top:0; width:100%; aspect-ratio:1210/1370;
+    transform:rotate(-8deg); transform-origin:50% 24%;
+    filter:drop-shadow(12px 24px 20px #13181c24) drop-shadow(36px 44px 56px #171c2026);
+  }
+  .shell {position:absolute; inset:0; width:100%; height:100%; pointer-events:none}
+  /* 新机身保持不透明，上一种颜色在上方淡出。 */
+  .shell[data-active=false] {opacity:0; z-index:1; transition:opacity .4s ease}
+  .watch {position:absolute; left:calc(12200% / 1210); top:calc(10800% / 1370); width:calc(97600% / 1210); height:calc(59600% / 1370)}
+  .finishes {
+    position:relative; display:flex; align-items:center; width:fit-content; margin:clamp(44px,5vw,80px) 0 0 -8px;
+  }
+  .finishes:before {
+    content:''; position:absolute; left:4px; width:36px; height:36px; border:1.5px solid var(--ink); border-radius:50%;
+    transform:translateX(calc(var(--index,0) * 44px)); transition:transform .45s var(--ease-out); pointer-events:none;
+  }
+  button {width:44px; height:44px; border-radius:50%; display:grid; place-items:center}
+  button:before {
+    content:''; width:26px; height:26px; border-radius:50%;
+    background:linear-gradient(140deg,#ffffff54,transparent 48%,#0001),var(--tone);
+    box-shadow:inset 0 1px 3px #0003,0 1px 1px #fff5,0 0 0 1px #14181a14;
+    transition:transform .2s;
+  }
+  button:hover:before {transform:scale(1.08)}
+  span {min-width:3em; font-size:14px; color:var(--sub); margin-left:16px; font-weight:540}
+  @media(max-width:760px), (max-width:980px) and (orientation:portrait) {
+    .copy {text-align:center; padding:0}
+    .finishes {margin:clamp(15px,3svh,36px) auto clamp(30px,5.2svh,62px)}
+    .device {width:min(90%,57svh,530px); margin:auto; aspect-ratio:1.16}
+    .phone {transform:rotate(-6deg)}
+  }
+  @media(min-width:761px) and (orientation:landscape) and (max-height:580px){
+    .copy {padding:18px 0 34px}
+    .finishes {margin-top:18px}
+    .device {width:min(100%,74svh); justify-self:center}
+  }
+</style>

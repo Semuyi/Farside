@@ -1,0 +1,62 @@
+:root {--ease-out:cubic-bezier(.2,.74,.16,1)}
+@view-transition {navigation:auto}
+@keyframes appear {
+  from {opacity:0; translate:0 14px}
+  to {opacity:1; translate:0 0}
+}
+@keyframes lift {
+  from {opacity:0; transform:translateY(42px) rotate(2.5deg) scale(.985)}
+  to {opacity:1; transform:none}
+}
+@keyframes page-in {
+  from {opacity:0; translate:0 5px}
+  to {opacity:1; translate:none}
+}
+@media(prefers-reduced-motion:no-preference) {
+  :root {transition:color .24s ease,background-color .24s ease}
+  .primary {transition:transform .25s,opacity .25s,color .24s,background-color .24s}
+  @supports (animation-timeline:view()) {
+    #features h2,.start,.guide-photo .capture {
+      animation:appear linear both;
+      animation-timeline:view();
+      animation-range:entry 0% entry min(100%,100px);
+    }
+  }
+  ::view-transition-old(root) {animation-duration:.18s}
+  ::view-transition-new(root) {animation:page-in .29s var(--ease-out) both}
+  .intro h1,.intro p,.ctas,.finishes {animation:appear .62s var(--ease-out) backwards}
+  .intro p {animation-delay:55ms}
+  .ctas {animation-delay:105ms}
+  .finishes {animation-delay:155ms}
+  .device {animation:lift .85s var(--ease-out) 50ms backwards}
+  .guide-title {animation:appear .44s var(--ease-out) backwards}
+  #nd-page .prose {animation:appear .48s var(--ease-out) 50ms backwards}
+  .guide-search [role=option] {transition:background-color .16s ease}
+  .guide-photo .capture img {transition:scale .45s var(--ease-out)}
+  .more-guides a {transition:background-color .24s,translate .3s var(--ease-out)}
+  @media(hover:hover) {
+    .preview:hover,.guide-photo .capture:hover img {scale:1.018}
+    .more-guides a:hover {translate:0 -2px}
+  }
+  #theme svg {animation:appear .28s var(--ease-out)}
+  #nav.open {animation:page-in .26s var(--ease-out)}
+  dialog {
+    opacity:0; transform:translateY(10px) scale(.98);
+    transition:opacity .19s ease,transform .26s var(--ease-out),display .26s allow-discrete,overlay .26s allow-discrete;
+  }
+  dialog[open] {opacity:1; transform:none}
+  dialog::backdrop {
+    opacity:0;
+    transition:opacity .22s,display .26s allow-discrete,overlay .26s allow-discrete;
+  }
+  dialog[open]::backdrop {opacity:1}
+  @starting-style {
+    dialog[open] {opacity:0; transform:translateY(15px) scale(.975)}
+    dialog[open]::backdrop {opacity:0}
+  }
+}
+@media(prefers-reduced-motion:reduce) {
+  ::view-transition-group(*),::view-transition-old(*),::view-transition-new(*) {animation:none!important}
+  :root {scroll-behavior:auto}
+  *,*::before,*::after {animation-duration:0s!important; transition:none!important}
+}

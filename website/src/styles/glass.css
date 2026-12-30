@@ -1,0 +1,59 @@
+:root {
+  --glass-base:255 255 255;
+  --glass-rest:.26;
+  --glass-scroll:.49;
+  --glass-panel:.59;
+  --glint:rgb(255 255 255 / .86);
+  --sheen:rgb(255 255 255 / .21);
+  --rim:rgb(49 59 69 / .1);
+}
+:root:is([data-theme=dark],.dark) {
+  --glass-base:14 15 17;
+  --glass-rest:.36;
+  --glass-scroll:.68;
+  --glass-panel:.7;
+  --glint:rgb(241 250 255 / .28);
+  --sheen:rgb(216 230 255 / .065);
+  --rim:rgb(1 9 20 / .28);
+}
+
+.bar {--tint:var(--glass-rest)}
+.scrolled .bar {--tint:var(--glass-scroll)}
+:where(#nav.open,#nd-subnav,#nd-sidebar,#nd-sidebar-mobile,[data-toc-popover] > header) {
+  --tint:var(--glass-panel);
+}
+
+/* 整个表面共用一次背景采样，光泽随曲面渐变。 */
+:is(.bar,#nav.open,#nd-subnav,#nd-sidebar,#nd-sidebar-mobile,[data-toc-popover] > header) {
+  background:transparent;
+  border-color:transparent;
+  -webkit-backdrop-filter:none;
+  backdrop-filter:none;
+}
+:is(.bar,#nav.open,#nd-subnav,#nd-sidebar,#nd-sidebar-mobile,[data-toc-popover] > header)::before {
+  content:"";
+  position:absolute;
+  z-index:-1;
+  inset:0;
+  border-radius:inherit;
+  pointer-events:none;
+  background-color:rgb(var(--glass-base) / var(--tint));
+  background-image:
+    radial-gradient(ellipse 58% 135% at 15% -38%,var(--sheen),transparent),
+    radial-gradient(ellipse 42% 115% at 92% 140%,var(--sheen),transparent);
+  -webkit-backdrop-filter:blur(19px) saturate(160%);
+  backdrop-filter:blur(19px) saturate(160%);
+  box-shadow:inset 0 1px 0 var(--glint),inset 0 -1px 1px var(--rim);
+  transition:background-color .28s ease,box-shadow .28s ease;
+}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
+  :is(.bar,#nav.open,#nd-subnav,#nd-sidebar,#nd-sidebar-mobile,[data-toc-popover] > header)::before {background-color:rgb(var(--glass-base) / .95)}
+}
+@media (prefers-reduced-transparency:reduce), (prefers-contrast:more), (forced-colors:active) {
+  :is(.bar,#nav.open,#nd-subnav,#nd-sidebar,#nd-sidebar-mobile,[data-toc-popover] > header)::before {
+    background:rgb(var(--glass-base));
+    -webkit-backdrop-filter:none;
+    backdrop-filter:none;
+    box-shadow:none;
+  }
+}

@@ -1,0 +1,42 @@
+---
+title: Installation
+description: Install Farside and check the scopes for the Xiaomi 17 Pro series.
+---
+
+<Callout title="Requirements">
+  Farside requires **Android 16 or later** and LSPosed or a compatible framework supporting **libxposed API 102**. It has been tested on Xiaomi 17 Pro Max running HyperOS 4.
+</Callout>
+
+## Download the app
+
+1. Read the compatibility notes on the [latest GitHub release](https://github.com/Semuyi/Farside/releases/latest).
+2. Download **app-release.apk** from the assets and install it on your phone.
+3. Enable Farside in your framework manager.
+
+The additional ZIP contains personalization and app card resources. Follow the release notes if you need this add-on.
+
+## Choose scopes
+
+Check these entries in your framework manager. The Settings entry is only needed for a shortcut in the system Settings app.
+
+| Scope | Features |
+| --- | --- |
+| System Framework · `system` | Wake, sleep, gestures, casting, and density |
+| Rear Display Center · `com.xiaomi.subscreencenter` | Music, rings, widgets, wallpapers, and quick panel |
+| Themes · `com.android.thememanager` | Importing wallpapers and the rear display settings shortcut |
+| App Vault · `com.miui.personalassistant` | Rear display app card store |
+| Settings · `com.android.settings` | Farside shortcut in system Settings |
+
+Save your work and restart the phone so the framework and apps can load the module.
+
+## Check the rear display
+
+Confirm that the Farside home screen shows the module as active. Open the ring settings, turn on the battery indicator and return to the rear display home screen. Check for a ring around the cameras.
+
+<Screen caption="Features" en>
+
+![Farside features on Xiaomi 17 Pro Max in Chinese](../../../assets/screens/front-features.png)
+
+</Screen>
+
+The activation status confirms a service connection. If a feature is missing, see [FAQ](../faq/).

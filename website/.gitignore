@@ -1,0 +1,16 @@
+node_modules/
+.astro/
+dist/
+src/assets/screens/*
+!src/assets/screens/watch.png
+!src/assets/screens/front-features.png
+!src/assets/screens/front-rings.png
+!src/assets/screens/front-music.png
+!src/assets/screens/front-notifications.png
+!src/assets/screens/front-apps.png
+!src/assets/screens/rings.mp4
+!src/assets/screens/rings.webp
+!src/assets/screens/music.mp4
+!src/assets/screens/music.webp
+!src/assets/screens/notifications.mp4
+!src/assets/screens/notifications.webp

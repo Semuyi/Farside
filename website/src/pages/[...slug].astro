@@ -1,0 +1,46 @@
+---
+import type { GetStaticPaths, InferGetStaticPropsType } from 'astro';
+import { source } from '../lib/source';
+import Guide from '../components/Guide';
+import '../styles/glass.css';
+import '../styles/motion.css';
+import '../styles/docs.css';
+
+export const getStaticPaths = (() => source.getLanguages().flatMap(({ language, pages }) =>
+  pages.map(page => ({
+    params: { slug: page.url.slice(import.meta.env.BASE_URL.length) },
+    props: { page, language },
+  }))
+)) satisfies GetStaticPaths;
+
+type Props = InferGetStaticPropsType<typeof getStaticPaths>;
+const { page, language } = Astro.props;
+const { body: Content, toc } = await page.data.load();
+const tree = await source.serializePageTree(source.getPageTree(language));
+const { title, description } = page.data;
+const alternatives = source.getLanguages().map(({ language }) => ({
+  lang: language === 'zh' ? 'zh-CN' : language,
+  url: source.getPage(page.slugs, language)!.url + '/',
+}));
+---
+<!doctype html>
+<html lang={language === 'zh' ? 'zh-CN' : 'en'}>
+  <head>
+    <meta charset="utf-8"/>
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
+    <title>{title} · Farside</title>
+    <meta name="description" content={description}/>
+    <link rel="icon" href={import.meta.env.BASE_URL+'icon.png'}/>
+    {alternatives.map(({lang,url}) => <link rel="alternate" hreflang={lang} href={new URL(url,Astro.site)}/>)}
+    <script is:inline>
+      const theme = localStorage.getItem('farside-theme');
+      document.documentElement.classList.toggle('dark', theme === 'dark' || (theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches));
+    </script>
+  </head>
+  <body class="flex min-h-screen flex-col">
+    <Guide client:load pathname={page.url} lang={language} tree={tree} toc={toc}
+      slug={page.slugs[0]} title={title} description={description}>
+      <Content lang={language} />
+    </Guide>
+  </body>
+</html>

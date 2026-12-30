@@ -1,0 +1,26 @@
+---
+title: FAQ
+description: Troubleshoot activation, missing features, and lyrics.
+---
+
+## Why is the module active but nothing has changed?
+
+Activation indicates a service connection. Check the [required scopes](../install/#choose-scopes). The menu in the top right corner of a feature page can restart Rear Display Center. Choosing System Framework restarts the entire phone, so save your work first.
+
+If you see `vendor.display.builtin_presentation=0`, check other modules that hide displays or restrict screen sharing.
+
+## Where are the dual camera rings and notifications?
+
+Both require version 1.4.7 or later. Check About and compare your version with the [release history](https://github.com/Semuyi/Farside/releases). Ring settings appear on devices with calibrated camera positions.
+
+## Why are some switches disabled?
+
+Some versions of HyperOS include native 18 Pro rear display features. When detected, Farside disables the corresponding unlock and face enrollment compatibility switches while retaining your settings.
+
+## Why do I only see the track title?
+
+Check the [lyrics source](../music/). When the stock immersive lyrics page handles the lyrics, the card can keep showing the song title. Open the lyrics page to see the lines.
+
+## How do I report a problem?
+
+After reproducing the issue, generate a feedback ZIP from Logs on the home screen. This requires root. Review it before sharing as it can contain settings, device details, the current song title and player package name. Include your phone model, OS version, module version and steps to reproduce in [GitHub Issues](https://github.com/Semuyi/Farside/issues).

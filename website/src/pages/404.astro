@@ -1,0 +1,44 @@
+---
+import '../styles/home.css';
+import '../styles/motion.css';
+import Device from '../components/Device.astro';
+const base = import.meta.env.BASE_URL;
+---
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8"/>
+    <meta name="viewport" content="width=device-width,initial-scale=1"/>
+    <meta name="robots" content="noindex"/>
+    <title>页面未找到 · Farside</title>
+    <link rel="icon" href={base+'icon.png'}/>
+    <script is:inline>
+      const theme = localStorage.getItem('farside-theme');
+      document.documentElement.dataset.theme = theme === 'dark' || (theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+    </script>
+  </head>
+  <body>
+    <main class="hero">
+      <div class="stage wrap">
+        <Device en={false}>
+          <div class="intro">
+            <a class="brand" href={base}><img src={base+'icon.png'} alt="" width="34" height="34"/>Farside</a>
+            <h1>404</h1>
+            <p>页面未找到 · Page not found</p>
+            <div class="ctas">
+              <a class="btn primary" href={base}>返回首页</a>
+              <a class="btn guide" href={base+'en/'} lang="en">Go home →</a>
+            </div>
+          </div>
+        </Device>
+      </div>
+    </main>
+  </body>
+</html>
+<style>
+  .stage {min-height:100svh; padding-top:clamp(44px,7svh,80px)}
+  .brand {width:fit-content; margin-bottom:32px}
+  @media(max-width:760px), (max-width:980px) and (orientation:portrait) {
+    .brand {margin-inline:auto}
+  }
+</style>

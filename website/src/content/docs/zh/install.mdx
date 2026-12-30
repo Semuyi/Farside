@@ -1,0 +1,42 @@
+---
+title: 安装指南
+description: 在小米 17 Pro 和 17 Pro Max 上安装 Farside，启用模块并核对作用域。
+---
+
+<Callout title="安装要求">
+  手机需要运行 **Android 16 或更高版本**，并安装支持 **libxposed API 102** 的 LSPosed 或兼容框架。已在小米 17 Pro Max 的 HyperOS 4 上验证。
+</Callout>
+
+## 获取安装包
+
+1. 打开 [GitHub 最新正式版](https://github.com/Semuyi/Farside/releases/latest)，阅读该版本的兼容性说明。
+2. 在附件里选择 **app-release.apk**，在手机上安装。
+3. 打开框架管理器，在模块列表中启用 Farside。
+
+附加资源 ZIP 包含背屏个性化和应用卡资源。需要这些功能时，请按对应版本的说明安装附加资源。
+
+## 设置作用域
+
+在框架管理器里检查 Farside 的作用域。系统设置入口按需启用。
+
+| 作用域 | 负责的功能 |
+| --- | --- |
+| 系统框架 · `system` | 亮屏、息屏、双击、应用投放与显示密度 |
+| 背屏中心 · `com.xiaomi.subscreencenter` | 音乐、信息环、小部件、壁纸与快捷面板 |
+| 主题壁纸 · `com.android.thememanager` | 壁纸导入及妙享背屏设置入口 |
+| 智能助理 · `com.miui.personalassistant` | 背屏应用卡商店 |
+| 设置 · `com.android.settings` | 在系统设置主页显示 Farside 入口 |
+
+保存当前工作后重启手机，让系统框架和相关应用加载模块。
+
+## 检查背屏
+
+打开 Farside，确认主页显示「已激活」。进入「功能 → 背屏信息环 → 信息环样式与内容」，确认已启用电量显示。点亮背屏并回到背屏桌面，检查镜头周围的电量显示。较早版本中该页面名为「背屏电量环」。
+
+<Screen caption="功能入口">
+
+![小米 17 Pro Max 上的 Farside 功能页](../../../assets/screens/front-features.png)
+
+</Screen>
+
+「已激活」表示模块服务已连接。若功能未生效，请查看[常见问题](../faq/)。

@@ -1,0 +1,285 @@
+---
+import { Image, getImage } from 'astro:assets';
+import { siGithub } from 'simple-icons';
+import { ArrowUpRight, ArrowRight, Download, Moon, Sun, Menu, X, Languages, ChevronRight, Plus, Play, Pause } from '@lucide/astro';
+import logo from '../assets/farside.png';
+import Device from './Device.astro';
+import '../styles/glass.css';
+import '../styles/motion.css';
+import rings from '../assets/screens/rings.mp4';
+import music from '../assets/screens/music.mp4';
+import notifications from '../assets/screens/notifications.mp4';
+import ringPoster from '../assets/screens/rings.webp';
+import musicPoster from '../assets/screens/music.webp';
+import noticePoster from '../assets/screens/notifications.webp';
+import shell from '../assets/popsicle-white.png';
+import '../styles/home.css';
+const frame = await getImage({src:shell, width:1210, height:1370, fit:'cover', position:'top', quality:90});
+interface Props { en: boolean }
+const { en } = Astro.props;
+const t = (cn: string, english: string) => en ? english : cn;
+const base = import.meta.env.BASE_URL;
+const home = base + (en ? 'en/' : '');
+const docs = home + 'guide/';
+const repo = 'https://github.com/Semuyi/Farside';
+const release = repo + '/releases/latest';
+const description = t('小米 17 Pro 系列背屏增强模块', 'Rear display tools for the Xiaomi 17 Pro series');
+const features = [
+  ['rings', t('双镜头信息环','Dual camera rings'), t('上环看电量，下环看充电功率。也可以把其中一环换成步数或歌曲进度。','Show battery level around one lens and charging power around the other. Switch either ring to steps or track progress.')],
+  ['music', t('音乐与实时歌词','Music & live lyrics'), t('音乐卡片随专辑封面变色。长按歌词上下拖动，回看刚才唱过的那一句。','The music card picks up the album colors. Hold and drag the lyrics to revisit a line.')],
+  ['notifications', t('背屏通知中心','Notifications'), t('选择哪些应用可以在背屏显示消息。解锁后，支持快捷回复的消息可以直接在背屏回复。','Choose which apps appear on the back. After unlocking, reply directly to messages that support quick replies.')],
+] as const;
+const scenes = {
+  rings: [rings, ringPoster, t('背屏动态表盘和镜头周围的电量与充电功率','Animated watch face with battery and charging power around the lenses')],
+  music: [music, musicPoster, t('QQ 音乐播放时，背屏歌词随歌曲滚动并逐字高亮','Synced lyrics scroll and highlight on the rear display during QQ Music playback')],
+  notifications: [notifications, noticePoster, t('在背屏展开 Farside 测试通知的快捷回复','Opening quick replies on a Farside test notification')],
+} as const;
+---
+<!doctype html>
+<html lang={en ? 'en' : 'zh-CN'}>
+  <head>
+    <meta charset="utf-8"/>
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
+    <title>{t('Farside · 小米 17 Pro 系列背屏增强模块','Farside · Rear display tools for Xiaomi 17 Pro series')}</title>
+    <meta name="description" content={description}/>
+    <link rel="icon" href={base + 'icon.png'} />
+    <link rel="alternate" hreflang="en" href={new URL(base+'en/',Astro.site)} />
+    <link rel="alternate" hreflang="zh-CN" href={new URL(base,Astro.site)} />
+    <script is:inline>
+      const pref = localStorage.getItem('farside-theme');
+      document.documentElement.dataset.theme = pref === 'dark' || pref === 'light' ? pref : (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+    </script>
+  </head>
+  <body style={{'--rear-frame':`url("${frame.src}")`}}>
+    <a href="#main" class="skip">{t('跳到正文','Skip to content')}</a>
+    <header>
+      <div class="bar">
+        <a href={home} class="brand"><Image src={logo} alt="" width={96} loading="eager" />Farside</a>
+        <nav id="nav" aria-label={t('主导航','Main navigation')}>
+          <a href="#overview" aria-current="location">{t('概览','Overview')}</a>
+          <a href="#features">{t('功能','Features')}</a>
+          <a href={docs+'install/'}>{t('使用文档','Docs')}</a>
+          <a href={repo+'/releases'} target="_blank" rel="noopener">{t('更新日志','Releases')}<ArrowUpRight size={14} /></a>
+        </nav>
+        <div class="tools">
+          <a class="tool" href={base+(en?'':'en/')} title={t('English','简体中文')} aria-label={t('Switch to English','切换到简体中文')}><Languages size={21}/></a>
+          <button class="tool" id="theme" aria-label={t('深色模式','Dark mode')} title={t('切换明暗模式','Toggle theme')}><Moon size={20}/><Sun size={21}/></button>
+          <span class="sep"></span>
+          <a class="tool" href={repo} aria-label="GitHub" title="GitHub" target="_blank" rel="noopener"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d={siGithub.path}/></svg></a>
+          <button id="menu" class="tool" aria-label={t('导航菜单','Menu')} aria-controls="nav" aria-expanded="false"><Menu/><X/></button>
+        </div>
+      </div>
+    </header>
+    <main id="main">
+      <section id="overview" class="hero">
+        <div class="stage wrap">
+          <Device en={en}>
+            <div class="intro">
+              <h1>Farside</h1>
+              <p>{description}</p>
+              <div class="ctas">
+                <button class="btn primary" data-download aria-haspopup="dialog"><Download size={18}/>{t('下载模块','Download')}</button>
+                <a class="btn guide" href={docs+'install/'}>{t('安装指南','Install guide')}<ArrowRight size={18}/></a>
+              </div>
+            </div>
+          </Device>
+        </div>
+      </section>
+      <section id="features" class="wrap">
+        <h2>{t('背屏功能','Rear display features')}</h2>
+        <div class="gallery" style={{'--feature-count':features.length}}>
+          {features.map(([key, title, summary], index) => {
+            const [source, poster, alt] = scenes[key];
+            return (
+            <div class={'feature '+key}>
+              <h3>
+                <button aria-expanded={index===0} aria-controls={key} aria-disabled={index===0}>
+                  <span class="long">{title}</span>
+                  <span class="short">{(en ? ['Rings','Music','Alerts'] : ['信息环','音乐','通知'])[index]}</span>
+                  <Plus size={21} stroke-width={1.5}/>
+                </button>
+              </h3>
+              <div class="detail" id={key} inert={index!==0}>
+                <div class="explanation">
+                  <p>{summary}</p>
+                  <a class="learn" href={docs+key+'/'}>{t('查看设置方法','Read the guide')}<ChevronRight size={16}/></a>
+                </div>
+                <div class="showcase">
+                  <button class="preview rear" aria-haspopup="dialog" aria-label={t('放大录屏，'+alt,'Enlarge recording, '+alt)}>
+                    <video class="screen" src={source} poster={poster.src} width="976" height="596"
+                      muted playsinline loop preload="none" aria-label={alt}></video>
+                  </button>
+                  <button class="playback" data-play={t('播放录屏','Play recording')} data-pause={t('暂停录屏','Pause recording')}>
+                    <Play size={17}/><Pause size={17}/>
+                  </button>
+                </div>
+              </div>
+            </div>
+          )})}
+        </div>
+      </section>
+      <section class="wrap start">
+        <div>
+          <h2>{t('安装 Farside','Get Farside')}</h2>
+          <p>{t('适用于 Android 16 及以上版本，需要支持 libxposed API 102 的框架。','Requires Android 16 or later and a framework supporting libxposed API 102.')}</p>
+        </div>
+        <button class="btn primary" data-download aria-haspopup="dialog"><Download size={19}/>{t('下载模块','Download')}</button>
+      </section>
+    </main>
+    <footer class="wrap">
+      <a class="brand" href="#overview"><Image src={logo} width={64} alt=""/>Farside</a>
+      <a href={docs+'faq/'}>{t('常见问题','FAQ')}</a>
+      <a href={repo+'/issues'}>{t('反馈问题','Report an issue')}</a>
+      <a href={repo}>GitHub <ArrowUpRight size={15}/></a>
+    </footer>
+    <dialog id="photo" aria-label={t('背屏录屏','Rear display recording')}>
+      <div class="rear"></div>
+      <button class="playback" data-play={t('播放录屏','Play recording')} data-pause={t('暂停录屏','Pause recording')}>
+        <Play size={18}/><Pause size={18}/>
+      </button>
+      <form method="dialog"><button class="tool" aria-label={t('关闭','Close')}><X size={20}/></button></form>
+    </dialog>
+    <dialog id="download" aria-labelledby="download-title">
+      <form method="dialog"><button class="tool" aria-label={t('关闭','Close')}><X size={21}/></button></form>
+      <Image src={logo} alt="" width={108}/>
+      <h2 id="download-title">{t('下载 Farside','Download Farside')}</h2>
+      <p>{t('适用于小米 17 Pro 和 17 Pro Max。','For Xiaomi 17 Pro and 17 Pro Max.')}</p>
+      <dl>
+        <div><dt>{t('系统','System')}</dt><dd>Android 16+</dd></div>
+        <div><dt>{t('框架支持','Framework support')}</dt><dd>libxposed API 102</dd></div>
+      </dl>
+      <a class="btn primary" href={release+'/download/app-release.apk'}><Download size={18}/>{t('下载正式版 APK','Download stable APK')}</a>
+      <a class="row" href={docs+'install/'}>{t('安装要求与作用域','Requirements & scopes')}<ArrowRight size={18}/></a>
+      <a class="row" href={release} target="_blank" rel="noopener">{t('版本说明与附加资源','Release notes & add-ons')}<ArrowUpRight size={18}/></a>
+      <small>{t('双镜头信息环和通知中心需要 1.4.7 或更高版本。','Dual camera rings and notifications require 1.4.7 or later.')}</small>
+    </dialog>
+    <script>
+      const theme = document.querySelector<HTMLButtonElement>('#theme')!;
+      const root = document.documentElement;
+      theme.setAttribute('aria-pressed', String(root.dataset.theme === 'dark'));
+      theme.addEventListener('click', () => {
+        const dark = root.dataset.theme !== 'dark';
+        root.dataset.theme = dark ? 'dark' : 'light';
+        localStorage.setItem('farside-theme', root.dataset.theme);
+        theme.setAttribute('aria-pressed', String(dark));
+      });
+      const nav = document.querySelector<HTMLElement>('#nav')!;
+      const menu = document.querySelector<HTMLButtonElement>('#menu')!;
+      function setOpen(open: boolean) {
+        nav.classList.toggle('open', open);
+        menu.setAttribute('aria-expanded', String(open));
+      }
+      const compact = matchMedia('(max-width:900px)');
+      compact.addEventListener('change', () => {
+        if (!compact.matches) setOpen(false);
+      });
+      document.addEventListener('click', (e) => {
+        setOpen(menu.contains(e.target as Node) && !nav.classList.contains('open'));
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && nav.classList.contains('open')) {setOpen(false); menu.focus();}
+      });
+      const dialog = document.querySelector<HTMLDialogElement>('#download')!;
+      const choices = document.querySelectorAll<HTMLButtonElement>('.feature h3 button');
+      choices.forEach(choice => choice.addEventListener('click', () => {
+        if (choice.getAttribute('aria-expanded') === 'true') return;
+        choices.forEach(button => {
+          const selected = choice === button;
+          button.setAttribute('aria-expanded', String(selected));
+          button.setAttribute('aria-disabled', String(selected));
+          document.getElementById(button.getAttribute('aria-controls')!)!.inert = !selected;
+        });
+        syncPlayback();
+      }));
+      const photo = document.querySelector<HTMLDialogElement>('#photo')!;
+      const clips = [...document.querySelectorAll<HTMLVideoElement>('.preview video')];
+      const motion = matchMedia('(prefers-reduced-motion: reduce)');
+      let paused = motion.matches;
+      const visible = new Set<Element>();
+      function syncPlayback() {
+        const full = photo.querySelector('video');
+        for (const video of clips) {
+          const active = !photo.open && visible.has(video) && !video.closest('[inert]');
+          playWhenActive(video, active);
+        }
+        if (full) playWhenActive(full, photo.open);
+      }
+      function playWhenActive(video: HTMLVideoElement, active: boolean) {
+        if (!active || paused || document.hidden || dialog.open) {
+          video.pause();
+        } else if (video.paused) {
+          video.muted = true;
+          video.play().catch(() => updatePlaybackLabel(video));
+        }
+      }
+      function updatePlaybackLabel(video: HTMLVideoElement) {
+        const control = video.closest('.showcase,dialog')?.querySelector<HTMLButtonElement>('.playback');
+        if (!control) return;
+        control.dataset.playing = String(!video.paused);
+        control.title = (video.paused ? control.dataset.play : control.dataset.pause)!;
+        control.setAttribute('aria-label', control.title);
+      }
+      function bindVideo(video: HTMLVideoElement) {
+        updatePlaybackLabel(video);
+        for (const event of ['play','pause']) video.addEventListener(event, () => updatePlaybackLabel(video));
+      }
+      const observer = new IntersectionObserver(entries => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) visible.add(entry.target);
+          else visible.delete(entry.target);
+        }
+        syncPlayback();
+      });
+      clips.forEach(video => { bindVideo(video); observer.observe(video); });
+      motion.addEventListener('change', () => { paused = motion.matches; syncPlayback(); });
+      document.addEventListener('visibilitychange', syncPlayback);
+      document.querySelectorAll('.playback').forEach(control => {
+        control.addEventListener('click', () => {
+          const video = control.closest('.showcase,dialog')!.querySelector('video')!;
+          paused = !video.paused;
+          syncPlayback();
+        });
+      });
+      let sourceVideo: HTMLVideoElement | undefined;
+      document.querySelectorAll<HTMLButtonElement>('.preview').forEach(button => {
+        button.addEventListener('click', () => {
+          sourceVideo = button.querySelector('video')!;
+          const full = sourceVideo.cloneNode() as HTMLVideoElement;
+          full.currentTime = sourceVideo.currentTime;
+          photo.querySelector('.rear')!.replaceChildren(full);
+          bindVideo(full);
+          photo.showModal();
+          syncPlayback();
+        });
+      });
+      photo.addEventListener('close', () => {
+        const full = photo.querySelector('video')!;
+        full.pause();
+        if (sourceVideo && full.readyState) sourceVideo.currentTime = full.currentTime;
+        full.remove();
+        syncPlayback();
+      });
+      document.querySelectorAll('[data-download]').forEach(el => el.addEventListener('click', () => {
+        dialog.showModal();
+        syncPlayback();
+      }));
+      dialog.addEventListener('close',syncPlayback);
+      for (const modal of [dialog,photo]) {
+        modal.addEventListener('click', (e) => {
+          const rect = modal.getBoundingClientRect();
+          if (e.target === modal && (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom)) modal.close();
+        });
+      }
+      const header = document.querySelector('header')!;
+      const sections = nav.querySelectorAll('a[href^="#"]');
+      const features = document.getElementById('features')!;
+      function scrollState() {
+        header.classList.toggle('scrolled', scrollY > 20);
+        const current = features.getBoundingClientRect().top < innerHeight * .4 ? 1 : 0;
+        sections.forEach((link,i) => i === current ? link.setAttribute('aria-current','location') : link.removeAttribute('aria-current'));
+      }
+      scrollState();
+      window.addEventListener('scroll', scrollState, { passive: true });
+    </script>
+  </body>
+</html>
