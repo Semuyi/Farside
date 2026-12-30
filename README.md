@@ -4,7 +4,7 @@
 <h1  align="center">Farside</h1>
 
 <p  align="center">
-  <a href="./README_EN.md">English</a> · <a href="https://github.com/Semuyi/Farside">项目主页</a>
+  <a href="./README_EN.md">English</a> · <a href="https://semuyi.github.io/Farside/">官网</a> · <a href="https://github.com/Semuyi/Farside">项目主页</a>
 </p>
 
 <p  align="center">
