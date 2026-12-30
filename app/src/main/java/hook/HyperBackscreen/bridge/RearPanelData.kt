@@ -8,15 +8,18 @@ import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import androidx.core.net.toUri
 import hook.HyperBackscreen.batteryring.LensMetric
 import hook.HyperBackscreen.batteryring.LensSettings
+import hook.HyperBackscreen.batteryring.PowerSampling
 import hook.HyperBackscreen.batteryring.usbInputWatts
 import hook.HyperBackscreen.common.BackgroundTasks
 import hook.HyperBackscreen.common.Constants
 import java.io.File
 import java.time.LocalDate
 import java.time.ZoneId
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 
 /** 跨进程只传普通值。通知权限、计步权限和 USB 读数均由模块应用管理。 */
@@ -108,25 +111,53 @@ internal object RearPanelData {
         }
     }
 
-    /** 固定读取 USB 电源的三个只读节点，设备未开放应用读取权限时再用 Root。 */
-    private fun usbPower(): Float? {
-        val direct = runCatching {
-            listOf("online", "current_now", "voltage_now").map { File(USB_PATH, it).readText().trim().toInt() }
-        }.getOrNull()
-        if (direct != null) return usbInputWatts(direct[0], direct[1], direct[2])
-        val process = ProcessBuilder("su", "-c",
-            "cat $USB_PATH/online $USB_PATH/current_now $USB_PATH/voltage_now").start()
-        return try {
-            if (!process.waitFor(1500, TimeUnit.MILLISECONDS) || process.exitValue() != 0) return null
-            process.inputStream.bufferedReader().use {
-                usbInputWatts(it.readLine().toInt(), it.readLine().toInt(), it.readLine().toInt())
-            }
-        } finally {
-            process.destroyForcibly()
+    private const val USB_PATH = "/sys/class/power_supply/usb"
+    private var usbReader: UsbReader? = null
+    private var retryAfter = 0L
+
+    /** 每次收到空行读取一次固定节点，空闲超时覆盖 AOD 采样间隔。 */
+    private const val USB_READER = """
+        while read -t ${PowerSampling.USB_IDLE_SECONDS} sample; do
+            read online < $USB_PATH/online &&
+            read current < $USB_PATH/current_now &&
+            read voltage < $USB_PATH/voltage_now || exit 1
+            echo ${'$'}online
+            echo ${'$'}current
+            echo ${'$'}voltage
+        done
+    """
+
+    private class UsbReader {
+        val process = ProcessBuilder("su", "-c", USB_READER).start()
+        private val input = process.inputStream.bufferedReader()
+
+        fun sample(): Float? {
+            process.outputStream.write('\n'.code)
+            process.outputStream.flush()
+            return usbInputWatts(input.readLine().toInt(), input.readLine().toInt(), input.readLine().toInt())
         }
     }
 
-    private const val USB_PATH = "/sys/class/power_supply/usb"
+    @Synchronized
+    private fun usbPower(): Float? {
+        if (SystemClock.elapsedRealtime() < retryAfter) return null
+        val reader = usbReader?.takeIf { it.process.isAlive }
+        return try {
+            if (reader == null) {
+                fun read(name: String) = File(USB_PATH, name).readText().trim().toInt()
+                runCatching {
+                    return usbInputWatts(read("online"), read("current_now"), read("voltage_now"))
+                }
+            }
+            val session = reader ?: UsbReader().also { usbReader = it }
+            CompletableFuture.supplyAsync(session::sample).get(1500, TimeUnit.MILLISECONDS)
+        } catch (_: Exception) {
+            usbReader?.process?.destroyForcibly()
+            usbReader = null
+            if (reader == null) retryAfter = SystemClock.elapsedRealtime() + 10_000L
+            null
+        }
+    }
 
     /** 背屏中心发起查询。访问服务和读数都在工作线程执行。 */
     fun request(context: Context, command: String, args: Bundle? = null, result: (Bundle) -> Unit) {

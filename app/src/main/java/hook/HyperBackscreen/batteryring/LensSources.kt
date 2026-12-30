@@ -10,6 +10,7 @@ import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.os.BatteryManager
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -32,6 +33,10 @@ internal class LensSources(private val view: View, private val settings: LensSet
     private var voltage = 0
     private var generation = 0
     private var powerGeneration = 0
+    private val batterySample = PowerSample()
+    private val usbSample = PowerSample()
+    private var batteryPending = false
+    private var usbPending = false
     private var playback: RingPlayback? = null
     private var lastSteps = -1L
     private var lastNotice = -1L
@@ -54,7 +59,6 @@ internal class LensSources(private val view: View, private val settings: LensSet
                 readSteps()
                 readNotices()
             } else if (SystemClock.elapsedRealtime() - lastSteps >= 60_000) readSteps()
-            if (aod) readPower()
             refreshTime()
         }
     }
@@ -68,6 +72,15 @@ internal class LensSources(private val view: View, private val settings: LensSet
 
     fun start(inAod: Boolean) {
         if (active && inAod == aod) return
+        if (active) {
+            // 立即按新状态采样，忽略切换前尚未返回的查询。
+            resetPowerRequests()
+            if (!inAod) {
+                val now = SystemClock.elapsedRealtime()
+                batterySample.onWake(now)
+                usbSample.onWake(now)
+            }
+        }
         aod = inAod
         if (!active) {
             active = true
@@ -107,7 +120,9 @@ internal class LensSources(private val view: View, private val settings: LensSet
         if (!active) return
         active = false
         generation++
-        powerGeneration++
+        resetPowerRequests()
+        batterySample.clear()
+        usbSample.clear()
         view.removeCallbacks(tick)
         view.removeCallbacks(powerTick)
         runCatching { context.unregisterReceiver(clock) }
@@ -119,11 +134,14 @@ internal class LensSources(private val view: View, private val settings: LensSet
     }
 
     fun onBattery(isCharging: Boolean, milliVolts: Int, isWired: Boolean) {
-        val changed = isCharging != charging || wired != isWired
+        val changed = isCharging != charging || wired != isWired || (voltage <= 0 && milliVolts > 0)
         charging = isCharging
         wired = isWired
         voltage = milliVolts
-        if (active && changed) readPower()
+        if (active && changed) {
+            resetPowerRequests()
+            readPower()
+        }
     }
 
     private fun refreshTime() {
@@ -170,42 +188,68 @@ internal class LensSources(private val view: View, private val settings: LensSet
         }
     }
 
+    private fun resetPowerRequests() {
+        powerGeneration++
+        batteryPending = false
+        usbPending = false
+    }
+
+    private fun publishPower() {
+        val now = SystemClock.elapsedRealtime()
+        val power = batterySample.value(now)
+        val usbPower = usbSample.value(now)
+        report(LensMetric.POWER, power != null)
+        report(LensMetric.USB_POWER, usbPower != null)
+        if (data.power == power && data.usbPower == usbPower) return
+        data = data.copy(power = power, usbPower = usbPower)
+        view.invalidate()
+    }
+
+    private fun recordPower(sample: PowerSample, metric: LensMetric, watts: Float?) {
+        sample.update(watts, SystemClock.elapsedRealtime(), aod)
+        publishPower()
+        if (BuildConfig.DEBUG && Log.isLoggable("FarsidePower", Log.DEBUG)) {
+            Log.d("FarsidePower", "${metric.key} aod=$aod watts=$watts text=${data.reading(metric, settings.stepGoal, 0f).text}")
+        }
+    }
+
     private fun readPower() {
         view.removeCallbacks(powerTick)
         val battery = charging && LensMetric.POWER in settings
         val usb = wired && LensMetric.USB_POWER in settings
-        val current = ++powerGeneration
-        if ((!battery && data.power != null) || (!usb && data.usbPower != null)) {
-            data = data.copy(power = data.power.takeIf { battery }, usbPower = data.usbPower.takeIf { usb })
-            view.invalidate()
-        }
-        if (!battery) report(LensMetric.POWER, false)
-        if (!usb) report(LensMetric.USB_POWER, false)
+        if (!battery) batterySample.clear()
+        if (!usb) usbSample.clear()
+        publishPower()
         if (!battery && !usb) return
+        view.postDelayed(powerTick, PowerSampling.intervalMs(aod))
+        val current = powerGeneration
         val mv = voltage
-        if (battery) runCatching {
-            val manager = context.getSystemService(BatteryManager::class.java)
+        if (battery && !batteryPending) runCatching {
+            batteryPending = true
             BackgroundTasks.execute {
                 val watts = runCatching {
-                    chargingWatts(manager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW), mv)
+                    val manager = context.getSystemService(BatteryManager::class.java)
+                    // 17 Pro Max 的 Health 服务沿用电池节点的方向，充入为负。
+                    chargingWatts(manager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW), mv,
+                        negativeWhenCharging = Build.DEVICE == "popsicle")
                 }.getOrNull()
                 view.post {
                     if (active && current == powerGeneration) {
-                        data = data.copy(power = watts)
-                        report(LensMetric.POWER, watts != null)
-                        view.invalidate()
+                        batteryPending = false
+                        recordPower(batterySample, LensMetric.POWER, watts)
                     }
                 }
             }
-        }
-        if (usb) RearPanelData.request(context, RearPanelData.USB) { result ->
-            if (active && current == powerGeneration) {
-                data = data.copy(usbPower = result.getFloat("watts", -1f).takeIf { it >= 0f })
-                view.invalidate()
-                report(LensMetric.USB_POWER, data.usbPower != null)
+        }.onFailure { batteryPending = false }
+        if (usb && !usbPending) {
+            usbPending = true
+            RearPanelData.request(context, RearPanelData.USB) { result ->
+                if (active && current == powerGeneration) {
+                    usbPending = false
+                    recordPower(usbSample, LensMetric.USB_POWER, result.getFloat("watts", -1f).takeIf { it > 0f })
+                }
             }
         }
-        if (!aod) view.postDelayed(powerTick, 5000L)
     }
 }
 

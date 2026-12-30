@@ -83,16 +83,60 @@ internal data class RingCountdown(val startedAt: Long, val endsAt: Long) {
 
 private fun twoDigits(n: Long) = n.toString().padStart(2, '0')
 
-/** 电池端的净充电功率，单位 W。缺失或反向电流不能当作充电读数。 */
-internal fun chargingWatts(currentMicroAmps: Int, voltageMilliVolts: Int): Float? {
-    if (currentMicroAmps !in 1..50_000_000 || voltageMilliVolts !in 1000..20000) return null
-    return (currentMicroAmps.toLong() * voltageMilliVolts / 1_000_000_000f).takeIf { it <= 300f }
+/** 根据 Health 服务的电流方向计算净充电功率，排除反向电流。 */
+internal fun chargingWatts(currentMicroAmps: Int, voltageMilliVolts: Int, negativeWhenCharging: Boolean = false): Float? {
+    val charging = if (negativeWhenCharging) -currentMicroAmps.toLong() else currentMicroAmps.toLong()
+    if (charging !in 1L..50_000_000L || voltageMilliVolts !in 1000..20000) return null
+    return (charging * voltageMilliVolts / 1_000_000_000f).takeIf { it <= 300f }
 }
 
 /** USB 电源节点分别使用微安和微伏，电池广播提供的电压则是毫伏。 */
 internal fun usbInputWatts(online: Int, currentMicroAmps: Int, voltageMicroVolts: Int): Float? {
-    if (online != 1 || currentMicroAmps !in 0..20_000_000 || voltageMicroVolts !in 3_000_000..50_000_000) return null
+    if (online != 1 || currentMicroAmps !in 1..20_000_000 || voltageMicroVolts !in 3_000_000..50_000_000) return null
     return (currentMicroAmps.toLong() * voltageMicroVolts / 1_000_000_000_000f).takeIf { it <= 300f }
+}
+
+internal object PowerSampling {
+    private const val AOD_INTERVAL_MS = 10_000L
+    const val USB_IDLE_SECONDS = AOD_INTERVAL_MS / 1000 + 5
+
+    fun intervalMs(aod: Boolean) = if (aod) AOD_INTERVAL_MS else 1000L
+}
+
+/** 有效读数保留三个采样周期，短暂的零值或读取失败不延长有效期。 */
+internal class PowerSample {
+    private var watts: Float? = null
+    private var expiresAt = 0L
+
+    fun update(value: Float?, now: Long, aod: Boolean = false) {
+        if (value != null && value > 0f && value <= 300f) {
+            watts = value
+            expiresAt = now + 3 * PowerSampling.intervalMs(aod)
+        }
+    }
+
+    /** 唤醒后等待新读数期间沿用有效值，最长保留三个亮屏周期。 */
+    fun onWake(now: Long) {
+        expiresAt = minOf(expiresAt, now + 3 * PowerSampling.intervalMs(false))
+    }
+
+    fun value(now: Long): Float? = watts?.takeIf { now < expiresAt }
+
+    fun clear() {
+        watts = null
+    }
+}
+
+private fun powerReading(watts: Float?): LensReading {
+    if (watts == null || !watts.isFinite() || watts <= 0f) return LensReading.Unavailable
+    val hundredths = (watts * 100).roundToInt()
+    val text = if (hundredths < 1000) {
+        if (hundredths == 0) "<0.01W" else "${hundredths / 100}.${twoDigits(hundredths % 100L)}W"
+    } else {
+        val tenths = (watts * 10).roundToInt()
+        "${tenths / 10}.${tenths % 10}W"
+    }
+    return LensReading((watts / 100f).coerceAtMost(1f), text)
 }
 
 internal data class LensData(
@@ -118,11 +162,8 @@ internal data class LensData(
         } ?: LensReading.Unavailable
         LensMetric.STEPS -> steps?.let { LensReading.ratio(it.toLong(), goal.toLong(), it.toString()) }
             ?: LensReading.Unavailable
-        LensMetric.POWER, LensMetric.USB_POWER ->
-            (if (metric == LensMetric.USB_POWER) usbPower else power)?.takeIf { it.isFinite() && it >= 0f }?.let {
-            val tenths = (it * 10).roundToInt()
-            LensReading((it / 100f).coerceAtMost(1f), "${tenths / 10}.${tenths % 10}W")
-        } ?: LensReading.Unavailable
+        LensMetric.POWER -> powerReading(power)
+        LensMetric.USB_POWER -> powerReading(usbPower)
         LensMetric.COUNTDOWN -> countdown?.reading(wallMillis) ?: LensReading.Unavailable
         LensMetric.NOTIFICATIONS -> notifications?.let { LensReading.ratio(it.toLong(), 10, it.toString()) }
             ?: LensReading.Unavailable
