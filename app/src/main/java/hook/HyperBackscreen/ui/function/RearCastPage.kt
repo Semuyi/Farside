@@ -12,8 +12,10 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import hook.HyperBackscreen.R
 import hook.HyperBackscreen.bridge.PrefsBridge
+import hook.HyperBackscreen.common.PackageListCodec
 import hook.HyperBackscreen.ui.search.SearchTarget
 import hook.HyperBackscreen.ui.search.searchAnchor
+import hook.HyperBackscreen.ui.components.AnimatedPreferenceVisibility
 import hook.HyperBackscreen.ui.components.CardBlock
 import hook.HyperBackscreen.ui.components.LocalUiFeedback
 import hook.HyperBackscreen.ui.components.SectionTitle
@@ -21,10 +23,18 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
 
-internal fun LazyListScope.rearCastSettings() {
+internal fun LazyListScope.rearCastSettings(
+    autoCastEnabled: Boolean,
+    autoCastOnlyCharging: Boolean,
+    autoCastPackages: String,
+    onAutoCastEnabledChange: (Boolean) -> Unit,
+    onAutoCastOnlyChargingChange: (Boolean) -> Unit,
+    onAutoCastPackagesClick: () -> Unit,
+) {
     item(key = "cast_usage") {
         val context = LocalContext.current
         val resources = LocalResources.current
@@ -60,6 +70,28 @@ internal fun LazyListScope.rearCastSettings() {
                 title = stringResource(R.string.rear_cast_sleep_main_title),
                 summary = stringResource(R.string.rear_cast_sleep_main_summary)
             )
+            SwitchPreference(
+                modifier = Modifier.searchAnchor(SearchTarget.AUTO_CAST),
+                checked = autoCastEnabled,
+                onCheckedChange = onAutoCastEnabledChange,
+                title = stringResource(R.string.auto_cast_title),
+                summary = stringResource(R.string.auto_cast_summary)
+            )
+            AnimatedPreferenceVisibility(visible = autoCastEnabled) {
+                SwitchPreference(
+                    checked = autoCastOnlyCharging,
+                    onCheckedChange = onAutoCastOnlyChargingChange,
+                    title = stringResource(R.string.auto_cast_charging_only_title),
+                    summary = stringResource(R.string.auto_cast_charging_only_summary)
+                )
+                val packages = PackageListCodec.parse(autoCastPackages)
+                ArrowPreference(
+                    title = stringResource(R.string.auto_cast_packages_title),
+                    summary = if (packages.isEmpty()) stringResource(R.string.auto_cast_packages_empty)
+                    else stringResource(R.string.auto_cast_packages_chosen, packages.size),
+                    onClick = onAutoCastPackagesClick
+                )
+            }
         }
     }
 }

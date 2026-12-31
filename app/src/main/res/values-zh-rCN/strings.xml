@@ -16,6 +16,10 @@
     <string name="auto_wallpaper_order_random">随机切换</string>
     <string name="rear_screen_off_timeout_title">背屏息屏时间</string>
     <string name="keep_rear_screen_on_in_game_title">游戏时保持背屏常亮</string>
+    <string name="low_battery_saver_title">低电量自动节能</string>
+    <string name="low_battery_saver_summary">电量不高于所选值且没在充电时，背屏改用 10 秒息屏、双击不再亮屏，背屏休眠直接黑屏，游戏时也不保持常亮；充电后恢复</string>
+    <string name="low_battery_saver_threshold_title">电量阈值</string>
+    <string name="low_battery_saver_threshold_summary">电量降到 %1$s 及以下时生效</string>
     <string name="rear_screen_off_timeout_system">跟随系统</string>
     <string name="rear_screen_off_timeout_always">一直亮屏</string>
     <string name="rear_screen_off_timeout_one_minute">1 分钟后息屏</string>
@@ -563,6 +567,13 @@
     <string name="rear_cast_panel_usage_summary">点按「投放」卡片，把当前应用切到背屏或拉回主屏</string>
     <string name="rear_cast_sleep_main_title">投到背屏后关闭主屏</string>
     <string name="rear_cast_sleep_main_summary">投到背屏后主屏自动锁屏熄灭，应用留在背屏；背屏息屏后应用可能被首页盖住，解锁手机即恢复。更新模块后重启一次手机</string>
+    <string name="auto_cast_title">自动投放到背屏</string>
+    <string name="auto_cast_summary">名单里的应用在主屏停留 2 秒后自动移到背屏；拉回主屏后 30 秒内不会再次自动投放</string>
+    <string name="auto_cast_charging_only_title">仅在充电时</string>
+    <string name="auto_cast_charging_only_summary">拔掉电源后不再自动投放</string>
+    <string name="auto_cast_packages_title">自动投放的应用</string>
+    <string name="auto_cast_packages_empty">未选择应用</string>
+    <string name="auto_cast_packages_chosen">已选 %1$d 个应用</string>
     <string name="theme_title">主题</string>
     <string name="theme_brightness_title">颜色模式</string>
     <string name="theme_monet_short">Monet</string>

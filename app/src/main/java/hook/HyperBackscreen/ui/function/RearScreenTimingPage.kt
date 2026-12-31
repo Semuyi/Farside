@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import hook.HyperBackscreen.R
+import hook.HyperBackscreen.common.LowBatterySaverPolicy
 import hook.HyperBackscreen.model.RearScreenOffTimeout
 import hook.HyperBackscreen.model.RearScreenScheduleMode
 import hook.HyperBackscreen.model.RearScreenSchedulePrefs
@@ -32,11 +33,15 @@ internal fun RearScreenTimingPage(
     rearScreenOffTimeout: RearScreenOffTimeout,
     rearScreenSchedule: RearScreenSchedulePrefs,
     keepRearScreenOnInGame: Boolean,
+    lowBatterySaver: Boolean,
+    lowBatterySaverThreshold: String,
     wakePackages: String,
     sleepPackages: String,
     onRearScreenOffTimeoutChange: (RearScreenOffTimeout) -> Unit,
     onRearScreenScheduleChange: (RearScreenSchedulePrefs) -> Unit,
     onKeepRearScreenOnInGameChange: (Boolean) -> Unit,
+    onLowBatterySaverChange: (Boolean) -> Unit,
+    onLowBatterySaverThresholdChange: (String) -> Unit,
     onWakeAppsClick: () -> Unit,
     onSleepAppsClick: () -> Unit,
     onBack: () -> Unit
@@ -122,6 +127,33 @@ internal fun RearScreenTimingPage(
                                 },
                                 modifier = Modifier.padding(top = 10.dp),
                             )
+                        }
+                    )
+                }
+            }
+        }
+        item(key = "low_battery") {
+            val thresholds = LowBatterySaverPolicy.THRESHOLDS
+            val selected = thresholds.indexOf(LowBatterySaverPolicy.parseThreshold(lowBatterySaverThreshold))
+            CardBlock(pressFeedbackType = PressFeedbackType.None) {
+                SwitchPreference(
+                    modifier = Modifier.searchAnchor(SearchTarget.LOW_BATTERY_SAVER),
+                    checked = lowBatterySaver,
+                    onCheckedChange = onLowBatterySaverChange,
+                    title = stringResource(R.string.low_battery_saver_title),
+                    summary = stringResource(R.string.low_battery_saver_summary)
+                )
+                AnimatedPreferenceVisibility(visible = lowBatterySaver) {
+                    AppDropdownPreference(
+                        items = thresholds.map { "$it%" },
+                        selectedIndex = selected.coerceAtLeast(0),
+                        title = stringResource(R.string.low_battery_saver_threshold_title),
+                        summary = stringResource(
+                            R.string.low_battery_saver_threshold_summary,
+                            "${thresholds[selected.coerceAtLeast(0)]}%"
+                        ),
+                        onSelectedIndexChange = { index ->
+                            thresholds.getOrNull(index)?.let { onLowBatterySaverThresholdChange(it.toString()) }
                         }
                     )
                 }

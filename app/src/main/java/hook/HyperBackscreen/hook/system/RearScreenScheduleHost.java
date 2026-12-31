@@ -96,6 +96,8 @@ final class RearScreenScheduleHost {
         while (!stopRequested) {
             long tickStartedAt = SystemClock.elapsedRealtime();
             try {
+                // 低电量节能的兜底刷新：电量变化不一定会触发电源状态重算。
+                LowBatterySaver.tick(module);
                 boolean active = PrefsBridge.isRearScreenScheduleActiveNow(module);
                 boolean forceOff = PrefsBridge.shouldForceOffRearScreen(module);
                 Boolean previous = lastWindowActive;

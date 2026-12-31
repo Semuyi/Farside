@@ -17,6 +17,7 @@ import java.util.function.UnaryOperator;
 
 import hook.HyperBackscreen.bridge.PrefsBridge;
 import hook.HyperBackscreen.common.Constants;
+import hook.HyperBackscreen.common.LowBatterySaverPolicy;
 import hook.HyperBackscreen.common.RearScreenSleepPolicy;
 import hook.HyperBackscreen.common.RearScreenWakeMatcher;
 import hook.HyperBackscreen.hook.ModuleMain;
@@ -119,6 +120,8 @@ public final class SystemServerHooks {
     private void warmUpPreferences(@NonNull ClassLoader classLoader) {
         PrefsBridge.readRearScreenOffTimeoutMillis(module);
         PrefsBridge.shouldKeepRearScreenOnInGame(module);
+        PrefsBridge.isLowBatterySaverEnabled(module);
+        PrefsBridge.readLowBatterySaverThreshold(module);
         PrefsBridge.isRearScreenScheduleActiveNow(module);
         PrefsBridge.shouldSkipDoubleTapSleepForPackage(module, Constants.MODULE_PACKAGE);
     }
@@ -188,17 +191,24 @@ public final class SystemServerHooks {
                     if (groupIdValue instanceof Integer
                             && RearScreenWakeMatcher.isRearDoubleTapWake(
                                     (Integer) groupIdValue,
-                                    detailsValue)
-                            && PrefsBridge.shouldDisableDoubleTapWake(module)) {
-                        String[] packageNames =
-                                resolveForegroundPackages(powerServiceOf.apply(chain.getThisObject()));
-                        boolean skipped = PrefsBridge.shouldSkipDoubleTapWakeForPackages(module, packageNames);
-                        logRearWakeDecision((Integer) groupIdValue, detailsValue, packageNames, skipped);
-                        if (skipped) {
+                                    detailsValue)) {
+                        Object powerService = powerServiceOf.apply(chain.getThisObject());
+                        // 低电量节能期间双击亮屏一并拦下，不受「关闭双击亮屏」总开关影响。
+                        if (LowBatterySaver.evaluate(module, powerService)) {
                             module.log(Log.DEBUG, Constants.LOG_TAG,
-                                    "Rear screen double tap wake skipped for "
-                                            + joinPackageNames(packageNames));
+                                    "Rear screen double tap wake skipped by low battery saver");
                             return true;
+                        }
+                        if (PrefsBridge.shouldDisableDoubleTapWake(module)) {
+                            String[] packageNames = resolveForegroundPackages(powerService);
+                            boolean skipped = PrefsBridge.shouldSkipDoubleTapWakeForPackages(module, packageNames);
+                            logRearWakeDecision((Integer) groupIdValue, detailsValue, packageNames, skipped);
+                            if (skipped) {
+                                module.log(Log.DEBUG, Constants.LOG_TAG,
+                                        "Rear screen double tap wake skipped for "
+                                                + joinPackageNames(packageNames));
+                                return true;
+                            }
                         }
                     }
                     return chain.proceed();
@@ -232,6 +242,10 @@ public final class SystemServerHooks {
                     // 背屏按系统自己的熄灭流程关掉，之后靠 isScreenSkippedWakeup 挡住唤醒。
                     if (PrefsBridge.isRearScreenScheduleActiveNow(module)) {
                         return (long) Constants.REAR_SCREEN_SCHEDULE_OFF_TIMEOUT_MS;
+                    }
+                    // 低电量节能优先于普通档位与游戏保持常亮：超时压到 10 秒。
+                    if (LowBatterySaver.evaluate(module, chain.getThisObject())) {
+                        return LowBatterySaverPolicy.OFF_TIMEOUT_MS;
                     }
                     long overrideMillis = PrefsBridge.readRearScreenOffTimeoutMillis(module);
                     // 游戏（主屏高负载）期间如果开了「保持背屏亮」，强制按「一直亮屏」处理：
@@ -279,7 +293,62 @@ public final class SystemServerHooks {
                     return result;
                 }
         );
+        // 低电量节能时背屏休眠直接黑屏，不进 AOD。
+        ensureLowBatterySleepHook(powerServiceClass, classLoader);
         return true;
+    }
+
+    /**
+     * 低电量节能时给背屏休眠去掉 AOD：hook PowerManagerService#goToSleepOrDozeSubDisplay，
+     * 把背屏组的 noDoze 从 false 改成 true。找不到方法时只记 WARN，其余节能部分照常生效。
+     */
+    private void ensureLowBatterySleepHook(@NonNull Class<?> powerServiceClass,
+                                           @NonNull ClassLoader classLoader) {
+        Class<?> groupClass = findClass(Constants.SYSTEM_POWER_GROUP_CLASS, classLoader);
+        Class<?> managerClass = null;
+        try {
+            Field field = powerServiceClass.getDeclaredField("mPowerManagerService");
+            field.setAccessible(true);
+            managerClass = field.getType();
+        } catch (Throwable ignored) {
+        }
+        if (managerClass == null) {
+            managerClass = findSystemClass("com.android.server.power.PowerManagerService", classLoader);
+        }
+        Method method = managerClass == null || groupClass == null ? null
+                : findMethodInHierarchy(managerClass,
+                        "goToSleepOrDozeSubDisplay", groupClass, boolean.class, long.class, int.class, int.class);
+        if (method == null) {
+            module.log(Log.WARN, Constants.LOG_TAG,
+                    "Low battery saver: rear sleep target missing, AOD stays on");
+            return;
+        }
+        module.hookMethodIfPresent(method, "Low battery saver: rear sleep without AOD", chain -> {
+            java.util.List<Object> args = chain.getArgs();
+            if (args.size() == 5 && args.get(1) instanceof Boolean && !(Boolean) args.get(1)) {
+                Integer groupId = readPowerGroupId(args.get(0));
+                if (groupId != null && groupId == Constants.SYSTEM_SECONDARY_DISPLAY_GROUP_ID
+                        && LowBatterySaver.isActive(module)) {
+                    return chain.proceed(new Object[]{
+                            args.get(0), Boolean.TRUE, args.get(2), args.get(3), args.get(4)});
+                }
+            }
+            return chain.proceed();
+        });
+    }
+
+    @Nullable
+    private static Method findMethodInHierarchy(@NonNull Class<?> type, @NonNull String name,
+                                                @NonNull Class<?>... parameterTypes) {
+        Class<?> current = type;
+        while (current != null) {
+            try {
+                return current.getDeclaredMethod(name, parameterTypes);
+            } catch (NoSuchMethodException ignored) {
+                current = current.getSuperclass();
+            }
+        }
+        return null;
     }
 
     /**
@@ -304,7 +373,9 @@ public final class SystemServerHooks {
                     }
                     boolean highLoad = (Boolean) chain.getArgs().get(1);
                     boolean keepRearScreenOn =
-                            highLoad && PrefsBridge.shouldKeepRearScreenOnInGame(module);
+                            highLoad
+                                    && PrefsBridge.shouldKeepRearScreenOnInGame(module)
+                                    && !LowBatterySaver.isActive(module);
                     if (RearScreenGameModeState.setActive(highLoad)) {
                         module.log(Log.INFO, Constants.LOG_TAG, "High load game mode: " + highLoad
                                 + ", keep rear screen on: " + keepRearScreenOn);

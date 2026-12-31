@@ -17,6 +17,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import hook.HyperBackscreen.app.ModuleApp;
 import hook.HyperBackscreen.common.AutoWallpaperRotationPolicy;
 import hook.HyperBackscreen.common.Constants;
+import hook.HyperBackscreen.common.LowBatterySaverPolicy;
 import hook.HyperBackscreen.common.NativeRearFeatures;
 import hook.HyperBackscreen.common.RearDesktopAppList;
 import hook.HyperBackscreen.common.RearDesktopPolicy;
@@ -153,6 +154,9 @@ public final class PrefsBridge {
     public static final boolean DEFAULT_FACE_ENROLLMENT_COMPAT = false;
     /** 游戏（主屏高负载）时保持背屏亮；默认关 —— 开启会让游戏的功耗/发热优化失效。 */
     public static final boolean DEFAULT_KEEP_REAR_SCREEN_ON_IN_GAME = false;
+    /** 低电量自动节能：默认关，开启后电量降到阈值以下时自动收紧背屏行为。 */
+    public static final boolean DEFAULT_LOW_BATTERY_SAVER = false;
+    public static final String DEFAULT_LOW_BATTERY_SAVER_THRESHOLD = "15";
     static final boolean DEFAULT_FLOATING_NAV_BAR = false;
     static final boolean DEFAULT_LIQUID_GLASS = false;
     static final String DEFAULT_BOTTOM_BAR_STYLE = "standard";
@@ -200,6 +204,9 @@ public final class PrefsBridge {
     public static final boolean DEFAULT_REAR_CAST_DENSITY = true;
     /** 投到背屏后主屏熄屏默认关：熄屏会让手机锁屏，由用户自己选择。 */
     public static final boolean DEFAULT_REAR_CAST_SLEEP_MAIN = false;
+    public static final boolean DEFAULT_AUTO_CAST_ENABLED = false;
+    public static final boolean DEFAULT_AUTO_CAST_ONLY_CHARGING = false;
+    public static final String DEFAULT_AUTO_CAST_PACKAGES = "";
     /** 背屏应用避开摄像头默认关：全屏视频、游戏会变窄。 */
     public static final boolean DEFAULT_REAR_AVOID_CAMERA = false;
 
@@ -1006,6 +1013,30 @@ public final class PrefsBridge {
         writeFromUi(context, Constants.KEY_KEEP_REAR_SCREEN_ON_IN_GAME, enabled);
     }
 
+    public static boolean readLowBatterySaverEnabledForUi(@NonNull Context context) {
+        return readForUi(context, Constants.KEY_LOW_BATTERY_SAVER, DEFAULT_LOW_BATTERY_SAVER);
+    }
+
+    public static void writeLowBatterySaverEnabledFromUi(@NonNull Context context, boolean enabled) {
+        writeFromUi(context, Constants.KEY_LOW_BATTERY_SAVER, enabled);
+    }
+
+    @NonNull
+    public static String readLowBatterySaverThresholdForUi(@NonNull Context context) {
+        return LowBatterySaverPolicy.normalizeThreshold(readStringForUi(
+                context,
+                Constants.KEY_LOW_BATTERY_SAVER_THRESHOLD,
+                DEFAULT_LOW_BATTERY_SAVER_THRESHOLD));
+    }
+
+    public static void writeLowBatterySaverThresholdFromUi(
+            @NonNull Context context, @NonNull String value) {
+        writeStringFromUi(
+                context,
+                Constants.KEY_LOW_BATTERY_SAVER_THRESHOLD,
+                LowBatterySaverPolicy.normalizeThreshold(value));
+    }
+
     public static boolean readDisableRearScreenCoverForUi(@NonNull Context context) {
         return readForUi(context, Constants.KEY_DISABLE_REAR_SCREEN_COVER, DEFAULT_DISABLE_REAR_SCREEN_COVER);
     }
@@ -1340,6 +1371,44 @@ public final class PrefsBridge {
         return readForHook(module, Constants.KEY_REAR_CAST_SLEEP_MAIN, DEFAULT_REAR_CAST_SLEEP_MAIN);
     }
 
+    public static boolean shouldAutoCast(@NonNull XposedModule module) {
+        return readForHook(module, Constants.KEY_AUTO_CAST_ENABLED, DEFAULT_AUTO_CAST_ENABLED);
+    }
+
+    public static boolean shouldAutoCastOnlyWhenCharging(@NonNull XposedModule module) {
+        return readForHook(module, Constants.KEY_AUTO_CAST_ONLY_CHARGING, DEFAULT_AUTO_CAST_ONLY_CHARGING);
+    }
+
+    @NonNull
+    public static String readAutoCastPackages(@NonNull XposedModule module) {
+        return readStringForHook(module, Constants.KEY_AUTO_CAST_PACKAGES, DEFAULT_AUTO_CAST_PACKAGES);
+    }
+
+    public static boolean readAutoCastEnabledForUi(@NonNull Context context) {
+        return readForUi(context, Constants.KEY_AUTO_CAST_ENABLED, DEFAULT_AUTO_CAST_ENABLED);
+    }
+
+    public static boolean writeAutoCastEnabledFromUi(@NonNull Context context, boolean enabled) {
+        return writeFromUiCommitted(context, Constants.KEY_AUTO_CAST_ENABLED, enabled);
+    }
+
+    public static boolean readAutoCastOnlyChargingForUi(@NonNull Context context) {
+        return readForUi(context, Constants.KEY_AUTO_CAST_ONLY_CHARGING, DEFAULT_AUTO_CAST_ONLY_CHARGING);
+    }
+
+    public static boolean writeAutoCastOnlyChargingFromUi(@NonNull Context context, boolean enabled) {
+        return writeFromUiCommitted(context, Constants.KEY_AUTO_CAST_ONLY_CHARGING, enabled);
+    }
+
+    @NonNull
+    public static String readAutoCastPackagesForUi(@NonNull Context context) {
+        return readStringForUi(context, Constants.KEY_AUTO_CAST_PACKAGES, DEFAULT_AUTO_CAST_PACKAGES);
+    }
+
+    public static boolean writeAutoCastPackagesFromUi(@NonNull Context context, @NonNull String packages) {
+        return writeStringFromUiCommitted(context, Constants.KEY_AUTO_CAST_PACKAGES, packages);
+    }
+
     public static boolean readRearAvoidCameraForUi(@NonNull Context context) {
         return readForUi(context, Constants.KEY_REAR_AVOID_CAMERA, DEFAULT_REAR_AVOID_CAMERA);
     }
@@ -1487,6 +1556,21 @@ public final class PrefsBridge {
                 module,
                 Constants.KEY_KEEP_REAR_SCREEN_ON_IN_GAME,
                 DEFAULT_KEEP_REAR_SCREEN_ON_IN_GAME);
+    }
+
+    public static boolean isLowBatterySaverEnabled(@NonNull XposedModule module) {
+        return readForHook(
+                module,
+                Constants.KEY_LOW_BATTERY_SAVER,
+                DEFAULT_LOW_BATTERY_SAVER);
+    }
+
+    /** 低电量节能阈值（百分比整数），只返回 10 / 15 / 20。 */
+    public static int readLowBatterySaverThreshold(@NonNull XposedModule module) {
+        return LowBatterySaverPolicy.parseThreshold(readStringForHook(
+                module,
+                Constants.KEY_LOW_BATTERY_SAVER_THRESHOLD,
+                DEFAULT_LOW_BATTERY_SAVER_THRESHOLD));
     }
 
     public static boolean shouldResumeRearVideo(@NonNull XposedModule module) {

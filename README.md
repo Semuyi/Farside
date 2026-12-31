@@ -11,14 +11,15 @@
  小米 17 Pro 系列的背屏增强模块，基于 Modern Xposed（LSPosed）。<br>
  背屏小部件、实时歌词、录屏与投屏，并同步 18 Pro Max 的背屏个性化和应用卡。
 </p>
-
 <p  align="center">
   <a href="https://github.com/Semuyi/Farside/releases"><img alt="GitHub Release" src="https://img.shields.io/github/v/release/Semuyi/Farside?display_name=release"></a>
  <a href="https://github.com/Semuyi/Farside/stargazers"><img alt="GitHub Repo stars" src="https://img.shields.io/github/stars/Semuyi/Farside?style=flat"></a>
  <a href="https://github.com/Semuyi/Farside/issues"><img alt="GitHub Issues" src="https://img.shields.io/github/issues/Semuyi/Farside"></a>
   <a href="https://developer.android.com/"><img src="https://img.shields.io/badge/Android-16%2B-3DDC84?logo=android&logoColor=white" alt="Android"></a>
  <a href="https://github.com/LSPosed/LSPosed"><img src="https://img.shields.io/badge/Framework-LSPosed%20%2F%20Xposed-5C6BC0" alt="Framework"></a>
+<a href="https://github.com/Semuyi/Farside/releases"><img alt="GitHub Downloads (all assets, all releases)" src="https://img.shields.io/github/downloads/Semuyi/Farside/total"></a>
 </p>
+
 
 ## 功能
 
@@ -29,6 +30,7 @@
 | 背屏息屏时间 | 跟随系统 | 一直亮屏或 1 / 3 / 5 / 10 / 30 分钟后息屏，只作用于背屏 |
 | 游戏时保持背屏常亮 | 关 | 横屏游戏时系统会关背屏，开启后保持常亮，增加耗电发热 |
 | 定时关闭背屏 | 关 | 每天时间窗内黑屏或息屏，不被通知、双击点亮，到点恢复 |
+| 低电量自动节能 | 关 | 电量不高于所选值（10% / 15% / 20%，默认 15%）且没在充电时，背屏改用 10 秒息屏、双击不亮屏、休眠直接黑屏不进 AOD、游戏时也不保持常亮；充电或电量回升后恢复，不改动原来的息屏与双击设置 |
 | 按应用禁止双击亮屏 / 熄屏 | 关，名单为空 | 主屏前台是名单里的应用时双击不点亮背屏；背屏当前是名单里的应用时双击不熄屏 |
 
 **背屏壁纸**
@@ -62,6 +64,7 @@
 | --- | --- | --- |
 | 背屏桌面 | — | 点背屏上的 Farside 应用卡打开快捷面板，点应用在背屏启动，长按置顶（最多 8 个）。「主屏最近使用」列出主屏最近用过的应用（最多 6 个），点一下把主屏上的这个任务移到背屏继续使用。需要先解锁主屏 |
 | 应用投放到背屏 | — | 控制中心「投到背屏」磁贴或快捷面板的「投放」卡片，把当前应用在主屏和背屏之间切换 |
+| 自动投放到背屏 | 关，名单为空 | 名单里的应用在主屏停留 2 秒后自动移到背屏，背屏已有其他应用或主屏锁屏时不投；拉回主屏或应用离开背屏后 30 秒内不会再自动投。可选「仅在充电时」 |
 | 背屏密度 | 280 dpi | 不调整 / 320 / 280 / 240 / 220 / 200 dpi，越小布局越宽，应用离开背屏后恢复 |
 | 投到背屏时也调整密度 | 开 | 投到背屏的应用也按背屏密度显示，拉回主屏后恢复 |
 | 投到背屏后关闭主屏 | 关 | 用磁贴或「投放」卡片投到背屏后，主屏自动熄屏并锁屏，应用在背屏继续显示；更新模块后重启一次手机。详见下方说明 |
@@ -114,9 +117,9 @@
 
 | 作用域 | 用途 |
 | --- | --- |
-| `system` | 背屏保护提示、双击亮屏 / 熄屏拦截、息屏时间、游戏保持亮、定时关闭、背屏应用的密度与投放、避开摄像头 |
+| `system` | 背屏保护提示、双击亮屏 / 熄屏拦截、息屏时间、低电量自动节能、游戏保持亮、定时关闭、背屏应用的密度、投放与自动投放、避开摄像头 |
 | `com.xiaomi.subscreencenter` | 长按、壁纸轮换、视频壁纸续播与声音、应用卡与快捷面板、小部件、音乐卡片与歌词、电量环 |
-| `com.android.thememanager` | 壁纸数量 / 应用修复、妙享背屏设置页入口、视频壁纸导入限制与音轨、AI 与人脸兼容 |
+| `com.android.thememanager` | 壁纸数量 / 应用修复、背屏预设模板合并（补充 18 Pro Max 新增壁纸）、妙享背屏设置页入口、视频壁纸导入限制与音轨、AI 与人脸兼容 |
 | `com.miui.personalassistant` | 智能助理的背屏应用卡商店适配 |
 | `com.android.settings` | 系统设置首页的 Farside 入口；在「模块入口」选择系统设置时 App 会请求这个作用域 |
 
@@ -177,7 +180,7 @@ ksu-module/                  背屏附加资源模块（KernelSU / Magisk）
 
 ## 附加资源模块
 
-`ksu-module/` 是配套的 KernelSU / Magisk 模块，把 18 Pro Max 的背屏个性化与应用卡资源同步到本机。资源从 ROM 里提取、构建时才打包，仓库只保存脚本；`analysis/`、`archive/`、`out/*.zip` 等含小米文件的目录只留在本地，交付包作为 Release 附件发布。构建与校验方法见 [ksu-module/README.md](ksu-module/README.md)。系统已自带 18 Pro 背屏功能（17 Pro Max OS4.0.10.0 内测起）时，这些资源由系统提供，不需要安装附加模块。
+`ksu-module/` 是配套的 KernelSU / Magisk 模块，把 18 Pro Max 的背屏个性化与应用卡资源同步到本机。资源从 ROM 里提取、构建时才打包，仓库只保存脚本；`analysis/`、`archive/`、`out/*.zip` 等含小米文件的目录只留在本地，交付包作为 Release 附件发布。构建与校验方法见 [ksu-module/README.md](ksu-module/README.md)。系统已自带 18 Pro 背屏功能（17 Pro Max OS4.0.10.0 内测起）且系统里已有创意时间「浮光」时，这些资源由系统提供，不需要安装附加模块；较新的 18 Pro Max 版本新增的创意时间「浮光」在部分 4.0.10.0 系统上还没有，安装脚本会检查系统里有没有浮光资源，没有时仍可安装 1.8 模块补齐。
 
 附加模块补入的预置应用卡（精选台历、临近日程、隐身模式、米家摄像机、小米汽车、股票行情）在「我的应用卡」里删掉后，开机不再补回；想加回来时在模块状态面板的「背屏中心」一栏点「恢复预置卡」。
 

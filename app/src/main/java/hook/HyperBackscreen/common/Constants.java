@@ -74,6 +74,11 @@ public final class Constants {
     // 游戏（主屏高负载）时系统会主动关背屏；开启后拦掉那次主动关屏，
     // 并在游戏期间把背屏超时抬到「一直亮屏」。默认关：会让游戏功耗优化失效。
     public static final String KEY_KEEP_REAR_SCREEN_ON_IN_GAME = "keep_rear_screen_on_in_game";
+    // 低电量自动节能：电量不高于阈值且没在充电时，背屏超时压到 10 秒、拒绝双击亮屏、
+    // 背屏休眠时不进 AOD（直接黑屏），游戏也不保持常亮；充电后恢复。
+    public static final String KEY_LOW_BATTERY_SAVER = "low_battery_saver";
+    // 触发阈值，字符串百分比：10 / 15 / 20，默认 15。
+    public static final String KEY_LOW_BATTERY_SAVER_THRESHOLD = "low_battery_saver_threshold";
     // 定时关闭背屏：在每天的时间窗内把背屏压成熄灭状态并拒绝唤醒请求，到点恢复。
     // 时间值统一存 "HH:mm"，时间窗允许跨零点（如 23:00 → 07:00）。
     public static final String KEY_REAR_SCREEN_SCHEDULE_ENABLED = "rear_screen_schedule_enabled";
@@ -315,6 +320,12 @@ public final class Constants {
     public static final String KEY_REAR_CAST_DENSITY = "rear_cast_density";
     /** 「投到背屏」成功后只让主屏熄屏（手机随之锁屏），背屏按自己的息屏时间继续显示。 */
     public static final String KEY_REAR_CAST_SLEEP_MAIN = "rear_cast_sleep_main";
+    // 自动投放：名单里的应用在主屏前台停留 2 秒后自动投到背屏；拉回主屏或离开背屏后 30 秒内不再自动投。
+    public static final String KEY_AUTO_CAST_ENABLED = "auto_cast_enabled";
+    /** 自动投放只在充电时生效。 */
+    public static final String KEY_AUTO_CAST_ONLY_CHARGING = "auto_cast_only_charging";
+    /** 自动投放的应用名单，包名列表，默认空。 */
+    public static final String KEY_AUTO_CAST_PACKAGES = "auto_cast_packages";
     /** 背屏上的应用窗口一律不进入左侧摄像头区域（system_server 布局时改写 cutout 模式）。 */
     public static final String KEY_REAR_AVOID_CAMERA = "rear_avoid_camera";
     /**

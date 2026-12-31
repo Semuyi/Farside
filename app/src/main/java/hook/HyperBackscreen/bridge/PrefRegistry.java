@@ -140,6 +140,11 @@ final class PrefRegistry {
                 PrefsBridge.DEFAULT_FACE_ENROLLMENT_COMPAT, Sync.FACE_ENROLLMENT, null).observed());
         specs.add(toggle(Constants.KEY_KEEP_REAR_SCREEN_ON_IN_GAME,
                 PrefsBridge.DEFAULT_KEEP_REAR_SCREEN_ON_IN_GAME).observed());
+        specs.add(toggle(Constants.KEY_LOW_BATTERY_SAVER,
+                PrefsBridge.DEFAULT_LOW_BATTERY_SAVER).observed());
+        specs.add(text(Constants.KEY_LOW_BATTERY_SAVER_THRESHOLD,
+                PrefsBridge.DEFAULT_LOW_BATTERY_SAVER_THRESHOLD,
+                oneOf("10", "15", "20")).observed());
         specs.add(toggle(Constants.KEY_REAR_SCREEN_SCHEDULE_ENABLED,
                 PrefsBridge.DEFAULT_REAR_SCREEN_SCHEDULE_ENABLED).observed());
         specs.add(toggle(Constants.KEY_DISABLE_REAR_SCREEN_COVER,
@@ -162,6 +167,10 @@ final class PrefRegistry {
                 PrefsBridge.DEFAULT_REAR_MUSIC_CARD_PROGRESS).observed());
         specs.add(toggle(Constants.KEY_REAR_CAST_DENSITY, PrefsBridge.DEFAULT_REAR_CAST_DENSITY));
         specs.add(toggle(Constants.KEY_REAR_CAST_SLEEP_MAIN, PrefsBridge.DEFAULT_REAR_CAST_SLEEP_MAIN));
+        specs.add(toggle(Constants.KEY_AUTO_CAST_ENABLED, PrefsBridge.DEFAULT_AUTO_CAST_ENABLED).observed());
+        specs.add(toggle(Constants.KEY_AUTO_CAST_ONLY_CHARGING,
+                PrefsBridge.DEFAULT_AUTO_CAST_ONLY_CHARGING).observed());
+        specs.add(packages(Constants.KEY_AUTO_CAST_PACKAGES, PrefsBridge.DEFAULT_AUTO_CAST_PACKAGES));
         specs.add(toggle(Constants.KEY_REAR_AVOID_CAMERA, PrefsBridge.DEFAULT_REAR_AVOID_CAMERA));
         specs.add(localToggle(Constants.KEY_CHECK_UPDATES, PrefsBridge.DEFAULT_CHECK_UPDATES));
         specs.add(localToggle(Constants.KEY_FLOATING_NAV_BAR, PrefsBridge.DEFAULT_FLOATING_NAV_BAR));

@@ -140,7 +140,7 @@ import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.blur.textureBlur
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.HomeScreen
+import top.yukonga.miuix.kmp.icon.symbol.HomeFill
 import top.yukonga.miuix.kmp.icon.symbol.Info
 import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.icon.symbol.Settings
@@ -168,7 +168,7 @@ private data class NavigationTabItem(
 private val navItems = HomeNavigationPolicy.mainTabs().map { tab ->
     when (tab) {
         HomeNavigationPolicy.Tab.HOME ->
-            NavigationTabItem(tab, R.string.nav_home, MiuixIcons.Symbol.HomeScreen.toImageVector())
+            NavigationTabItem(tab, R.string.nav_home, MiuixIcons.Symbol.HomeFill.toImageVector())
         HomeNavigationPolicy.Tab.FUNCTION ->
             NavigationTabItem(tab, R.string.nav_function, MiuixIcons.Symbol.Tune.toImageVector())
         HomeNavigationPolicy.Tab.ABOUT ->
@@ -344,11 +344,15 @@ internal fun HomeScreen(
                         rearScreenOffTimeout = settings.rearScreenOffTimeout,
                         rearScreenSchedule = settings.rearScreenSchedule,
                         keepRearScreenOnInGame = settings.keepRearScreenOnInGame,
+                        lowBatterySaver = settings.lowBatterySaver,
+                        lowBatterySaverThreshold = settings.lowBatterySaverThreshold,
                         wakePackages = settings.doubleTapWakeDisabledPackages,
                         sleepPackages = settings.doubleTapSleepDisabledPackages,
                         onRearScreenOffTimeoutChange = controller::setRearScreenOffTimeout,
                         onRearScreenScheduleChange = controller::setRearScreenSchedule,
                         onKeepRearScreenOnInGameChange = controller::setKeepRearScreenOnInGame,
+                        onLowBatterySaverChange = controller::setLowBatterySaver,
+                        onLowBatterySaverThresholdChange = controller::setLowBatterySaverThreshold,
                         onWakeAppsClick = { openDetail(page, HomeRoute.AppPicker) },
                         onSleepAppsClick = { openDetail(page, HomeRoute.DoubleTapSleepAppPicker) },
                         onBack = { navigateBackFrom(page) }
@@ -392,6 +396,12 @@ internal fun HomeScreen(
                         onSelectedPackagesChange = controller::setRearNotificationApps,
                         onBack = { navigateBackFrom(page) },
                         titleRes = R.string.rear_notice_apps,
+                    )
+                    HomeRoute.AutoCastAppPicker -> AppPickerPage(
+                        selectedPackages = settings.autoCastPackages,
+                        onSelectedPackagesChange = controller::setAutoCastPackages,
+                        onBack = { navigateBackFrom(page) },
+                        titleRes = R.string.auto_cast_packages_title
                     )
                     HomeRoute.RearLyricDisplay -> RearLyricDisplayPage(
                         lyricApps = settings.lyricApps,
@@ -441,6 +451,12 @@ internal fun HomeScreen(
                     HomeRoute.RearScreenRecord -> RearScreenRecordPage(onBack = { navigateBackFrom(page) })
                     HomeRoute.RearWidgetPicker -> RearWidgetPickerPage(onBack = { navigateBackFrom(page) })
                     HomeRoute.RearCast, HomeRoute.RearDesktop -> RearDesktopPage(
+                        autoCastEnabled = settings.autoCastEnabled,
+                        autoCastOnlyCharging = settings.autoCastOnlyCharging,
+                        autoCastPackages = settings.autoCastPackages,
+                        onAutoCastEnabledChange = controller::setAutoCastEnabled,
+                        onAutoCastOnlyChargingChange = controller::setAutoCastOnlyCharging,
+                        onAutoCastPackagesClick = { openDetail(page, HomeRoute.AutoCastAppPicker) },
                         onBack = { navigateBackFrom(page) }
                     )
                     HomeRoute.Main -> MainContent(

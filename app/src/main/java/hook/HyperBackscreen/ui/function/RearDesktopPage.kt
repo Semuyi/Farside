@@ -50,7 +50,15 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
 
 @Composable
-internal fun RearDesktopPage(onBack: () -> Unit) {
+internal fun RearDesktopPage(
+    autoCastEnabled: Boolean,
+    autoCastOnlyCharging: Boolean,
+    autoCastPackages: String,
+    onAutoCastEnabledChange: (Boolean) -> Unit,
+    onAutoCastOnlyChargingChange: (Boolean) -> Unit,
+    onAutoCastPackagesClick: () -> Unit,
+    onBack: () -> Unit
+) {
     val context = LocalContext.current
     val resources = LocalResources.current
     val feedback = LocalUiFeedback.current
@@ -151,7 +159,14 @@ internal fun RearDesktopPage(onBack: () -> Unit) {
                 )
             }
         }
-        rearCastSettings()
+        rearCastSettings(
+            autoCastEnabled = autoCastEnabled,
+            autoCastOnlyCharging = autoCastOnlyCharging,
+            autoCastPackages = autoCastPackages,
+            onAutoCastEnabledChange = onAutoCastEnabledChange,
+            onAutoCastOnlyChargingChange = onAutoCastOnlyChargingChange,
+            onAutoCastPackagesClick = onAutoCastPackagesClick,
+        )
         item(key = "recording") {
             SectionTitle(
                 text = stringResource(R.string.rear_record_title),

@@ -64,9 +64,9 @@ import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Cycle
-import top.yukonga.miuix.kmp.icon.symbol.LikeSelected
-import top.yukonga.miuix.kmp.icon.symbol.Log1
+import top.yukonga.miuix.kmp.icon.symbol.Android
+import top.yukonga.miuix.kmp.icon.symbol.LikeFill
+import top.yukonga.miuix.kmp.icon.symbol.Log
 import top.yukonga.miuix.kmp.icon.symbol.Maintenance
 import top.yukonga.miuix.kmp.icon.symbol.MyDevice
 import top.yukonga.miuix.kmp.icon.symbol.RearScreen
@@ -281,7 +281,7 @@ internal fun HomePage(
         BasicComponent(
             title = stringResource(R.string.home_android_version),
             summary = systemVersion,
-            startAction = { RowSymbolIcon(MiuixIcons.Symbol.Cycle) }
+            startAction = { RowSymbolIcon(MiuixIcons.Symbol.Android) }
         )
         BasicComponent(
             title = stringResource(R.string.home_theme_store_version),
@@ -299,7 +299,7 @@ internal fun HomePage(
         Box(Modifier.fillMaxWidth()) {
             ArrowPreference(
                 title = stringResource(R.string.home_log_title),
-                startAction = { RowSymbolIcon(MiuixIcons.Symbol.Log1) },
+                startAction = { RowSymbolIcon(MiuixIcons.Symbol.Log) },
                 summary = when (val state = exportState) {
                     LogExportState.Idle -> stringResource(R.string.log_summary)
                     is LogExportState.Running -> stringResource(R.string.log_progress, state.completed, state.total)
@@ -333,7 +333,7 @@ internal fun HomePage(
         ArrowPreference(
             title = stringResource(R.string.about_donate_title),
             summary = stringResource(R.string.about_donate_qr_entry),
-            startAction = { RowSymbolIcon(MiuixIcons.Symbol.LikeSelected) },
+            startAction = { RowSymbolIcon(MiuixIcons.Symbol.LikeFill) },
             onClick = onDonateClick
         )
     }

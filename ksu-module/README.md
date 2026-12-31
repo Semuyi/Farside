@@ -1,13 +1,13 @@
 # Farside 背屏附加资源模块（ksu-module）
 
-Farside 背屏附加资源模块适用于小米 17 Pro 系列（`popsicle`、`pandora`）。请在 **KernelSU 系**或 **Magisk 系**管理器中安装 ZIP。安装脚本会检查机型与运行环境，遇到 APatch 或 recovery 环境时会终止安装。
+Farside 背屏附加资源模块适用于小米 17 Pro 系列（`popsicle`、`pandora`）。HyperOS 4.0.10.0 及以上系统已自带 18 Pro 背屏功能，安装脚本还会检查系统里有没有 18 Pro Max 的创意时间「浮光」资源：已有就中止并说明原因，没有就继续安装来补齐。请在 **KernelSU 系**或 **Magisk 系**管理器中安装 ZIP。安装脚本会检查管理器、机型、Android 版本（API 36 及以上）和安装包完整性，不满足时中止安装并在输出里写清原因；安装时会列出机型与系统版本。
 
 位于主仓的 `ksu-module/` 目录下，**源码与工具脚本受 git 管理**；二进制产物与逆向材料（`analysis/`、`rom_assets/`、`archive/`、`out/*.zip`、`out/*.apk`、`out/screenshots/`）被 `.gitignore` 排除，只留在本地，交付走 GitHub Release 附件。下文路径都相对主仓根目录。
 
 模块 id `mibackscreen_18_personalization`（**不改**，改名会断升级链），显示名「Farside 背屏附加资源」。源码目录名 `farside_18_personalization` 不进模块包，与 id 无关。
-版本以 `ksu-module/packaging/farside_18_personalization/module.prop` 的 `version` / `versionCode` 为准（当前是 `1.7` / `22`），输出名规则 `Farside_v<version>.zip`。
+版本以 `ksu-module/packaging/farside_18_personalization/module.prop` 的 `version` / `versionCode` 为准（当前是 `1.8` / `23`），输出名规则 `Farside_v<version>.zip`。
 
-小米 17 Pro Max 从 OS4.0.10.0 内测起系统自带 18 Pro 系列背屏功能和这些资源，这类系统上不需要安装本模块；更早的系统继续用它补充资源。
+小米 17 Pro Max 从 OS4.0.10.0 内测起系统自带 18 Pro 系列背屏功能和大部分这些资源；系统已含创意时间「浮光」时不需要安装本模块，没有时（例如部分 4.0.10.0 系统）仍靠它补齐资源。
 
 ## 目录
 
@@ -43,14 +43,14 @@ python ksu-module/tools/sync_rom_assets.py --verify
 
 ```powershell
 pwsh -NoProfile -ExecutionPolicy Bypass -File .\ksu-module\tools\validate_personalization_module.ps1 `
-  -ZipPath .\ksu-module\out\Farside_v1.7.zip
+  -ZipPath .\ksu-module\out\Farside_v1.8.zip
 ```
 
-使用 KernelSU 时，在已授权 root 的设备上执行以下命令。使用 Magisk 时，在管理器的模块页面选择从本地安装 `Farside_v1.7.zip`。两种方式安装后均需重启，让 `service.sh` 执行开机同步。
+使用 KernelSU 时，在已授权 root 的设备上执行以下命令。使用 Magisk 时，在管理器的模块页面选择从本地安装 `Farside_v1.8.zip`。两种方式安装后均需重启，让 `service.sh` 执行开机同步。
 
 ```bash
-adb push ksu-module/out/Farside_v1.7.zip /data/local/tmp/
-adb shell su -c 'ksud module install /data/local/tmp/Farside_v1.7.zip'
+adb push ksu-module/out/Farside_v1.8.zip /data/local/tmp/
+adb shell su -c 'ksud module install /data/local/tmp/Farside_v1.8.zip'
 adb reboot
 ```
 

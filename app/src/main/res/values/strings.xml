@@ -16,6 +16,10 @@
     <string name="auto_wallpaper_order_random">Random</string>
     <string name="rear_screen_off_timeout_title">Rear screen sleep timer</string>
     <string name="keep_rear_screen_on_in_game_title">Keep rear screen always on while gaming</string>
+    <string name="low_battery_saver_title">Save power on low battery</string>
+    <string name="low_battery_saver_summary">When the battery is at or below the chosen level and the phone is not charging, the rear screen sleeps after 10 seconds, double tap to wake is turned off, it skips always-on display and stays off while gaming; everything returns to normal once charging.</string>
+    <string name="low_battery_saver_threshold_title">Battery threshold</string>
+    <string name="low_battery_saver_threshold_summary">Takes effect at or below %1$s</string>
     <string name="rear_screen_off_timeout_system">System default</string>
     <string name="rear_screen_off_timeout_always">Always on</string>
     <string name="rear_screen_off_timeout_one_minute">Sleep after 1 minute</string>
@@ -573,6 +577,13 @@
     <string name="rear_cast_panel_usage_summary">Tap the \"Cast\" card to move the current app to the rear screen or back</string>
     <string name="rear_cast_sleep_main_title">Turn off main screen after casting</string>
     <string name="rear_cast_sleep_main_summary">The main screen locks and turns off while the cast app stays on the rear screen. If the rear home covers it after the rear screen sleeps, unlocking the phone brings it back. Restart the phone once after updating the module</string>
+    <string name="auto_cast_title">Auto-cast to rear screen</string>
+    <string name="auto_cast_summary">Apps on the list move to the rear screen after staying in front for 2 seconds. After you move one back, it will not auto-cast again for 30 seconds</string>
+    <string name="auto_cast_charging_only_title">Only while charging</string>
+    <string name="auto_cast_charging_only_summary">Stop auto-casting once unplugged</string>
+    <string name="auto_cast_packages_title">Apps to auto-cast</string>
+    <string name="auto_cast_packages_empty">No apps selected</string>
+    <string name="auto_cast_packages_chosen">%1$d apps selected</string>
     <string name="theme_title">Theme</string>
     <string name="theme_brightness_title">Color mode</string>
     <string name="theme_monet_short">Monet</string>

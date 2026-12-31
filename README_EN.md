@@ -29,6 +29,7 @@
 | Rear screen sleep timer | System default | Sleep after 1 / 3 / 5 / 10 / 30 minutes or stay always on; rear screen only, front-screen timeout unchanged |
 | Keep rear screen always on while gaming | Off | The system turns the rear screen off in landscape games; keeps it always on when enabled. Increases power use and heat |
 | Rear screen schedule | Off | Keeps the rear screen off (black) or dozing in a daily window, ignoring notifications and double taps, and restores it afterwards |
+| Save power on low battery | Off | When the battery is at or below the chosen level (10% / 15% / 20%, default 15%) and the phone is not charging, the rear screen sleeps after 10 seconds, double tap does not wake it, it skips always-on display and stays off while gaming; normal behavior returns once charging or the level rises. Your own sleep and double-tap settings are left unchanged |
 | Block double-tap wake / sleep per app | Off, empty lists | Double tap does not wake the rear screen while a listed app is in front on the main screen, and does not put it to sleep while a listed app runs on the rear screen |
 
 **Rear wallpaper**
@@ -62,6 +63,7 @@
 | --- | --- | --- |
 | Rear desktop | — | Tap the Farside card on the rear screen to open the quick panel, tap an app to launch it on the rear screen, long-press to pin (up to 8). "Recent on main screen" lists apps recently used on the main screen (up to 6); tap one to move that main-screen task to the rear screen and continue there. Unlock the main screen first |
 | Cast apps to the rear screen | — | The "Cast to rear" Control Center tile or the quick panel's cast card moves the current app between the main and rear screens |
+| Auto-cast to rear screen | Off, empty list | Apps on the list move to the rear screen after staying in front for 2 seconds; nothing is cast while the rear screen already shows another app or the main screen is locked. After pulling an app back or after it leaves the rear screen, it will not auto-cast again for 30 seconds. Optional "Only while charging" |
 | Rear density | 280 dpi | Unchanged / 320 / 280 / 240 / 220 / 200 dpi; lower values give wider layouts, restored when the app leaves the rear screen |
 | Apply rear density to cast apps | On | Apps cast to the rear screen also use the rear density, restored when pulled back |
 | Turn off main screen after casting | Off | After an app is cast from the tile or the cast card, the main screen turns off and locks while the app stays on the rear screen. Reboot once after updating the module. See the steps below |
@@ -122,9 +124,9 @@ Install the APK, enable the module in your framework, select all five scopes bel
 
 | Scope | Purpose |
 | --- | --- |
-| `system` | Protection prompt, per-app double-tap wake / sleep interception, rear-screen sleep timer, gaming keep-on, scheduled off, rear desktop and casting, rear density, camera avoidance |
+| `system` | Protection prompt, per-app double-tap wake / sleep interception, rear-screen sleep timer, low-battery saver, gaming keep-on, scheduled off, rear desktop and casting, auto-cast, rear density, camera avoidance |
 | `com.xiaomi.subscreencenter` | Long press, timed wallpaper rotation, video wallpaper resume and audio, app cards and quick panel, widgets, music card and lyrics, battery ring, confirmed wallpaper-selection sync |
-| `com.android.thememanager` | Wallpaper limits/application, rear-screen settings entry, video wallpaper import limits and audio, AI rear screen and face-count compatibility |
+| `com.android.thememanager` | Wallpaper limits/application, rear preset template merge (supplies new 18 Pro Max wallpapers), rear-screen settings entry, video wallpaper import limits and audio, AI rear screen and face-count compatibility |
 | `com.miui.personalassistant` | Rear-screen app-card store request adaptation |
 | `com.android.settings` | Farside entry on the system Settings home page; the app requests this scope when you choose a Settings position for the module entry |
 
@@ -193,7 +195,7 @@ ksu-module/                  Rear-screen add-on resource module (KernelSU / Magi
 
 ## Add-on resource module
 
-`ksu-module/` is the companion KernelSU / Magisk module that syncs 18 Pro Max rear-screen personalization and app-card resources to the device. Resources are extracted from a ROM at build time; the repository only keeps scripts. Folders containing Xiaomi files (`analysis/`, `archive/`, `out/*.zip`) stay local, and the packaged zip ships as a Release attachment. See [ksu-module/README.md](ksu-module/README.md) for building and validation. Systems that ship the 18 Pro rear-screen features (17 Pro Max from the OS4.0.10.0 beta) provide these resources themselves and do not need the add-on.
+`ksu-module/` is the companion KernelSU / Magisk module that syncs 18 Pro Max rear-screen personalization and app-card resources to the device. Resources are extracted from a ROM at build time; the repository only keeps scripts. Folders containing Xiaomi files (`analysis/`, `archive/`, `out/*.zip`) stay local, and the packaged zip ships as a Release attachment. See [ksu-module/README.md](ksu-module/README.md) for building and validation. Systems that ship the 18 Pro rear-screen features (17 Pro Max from the OS4.0.10.0 beta) and already contain the Creative Time "浮光" wallpaper provide these resources themselves and do not need the add-on; when a 4.0.10.0 system is still missing that wallpaper, the installer detects it and lets the 1.8 add-on supply it.
 
 Preset app cards added by the add-on (desk calendar, upcoming events, incognito mode, Xiaomi Home camera, Xiaomi car, stocks) stay removed after you delete them under "My app cards"; booting does not add them back. To get them back, open the add-on status panel and tap "恢复预置卡" (restore preset cards) in the Rear Screen Center section.
 

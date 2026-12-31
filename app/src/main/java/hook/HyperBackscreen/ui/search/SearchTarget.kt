@@ -30,6 +30,8 @@ internal enum class SearchTarget(
     REAR_SCREEN_TIMING(listOf(RearScreenTiming), R.string.rear_screen_timing_title, anchored = false),
     SCREEN_OFF_TIMEOUT(listOf(RearScreenTiming), R.string.rear_screen_off_timeout_title),
     KEEP_ON_IN_GAME(listOf(RearScreenTiming), R.string.keep_rear_screen_on_in_game_title),
+    LOW_BATTERY_SAVER(listOf(RearScreenTiming), R.string.low_battery_saver_title, R.string.low_battery_saver_summary,
+        aliases = listOf("低电量", "节能", "省电", "battery saver")),
     SCREEN_SCHEDULE(listOf(RearScreenTiming), R.string.rear_screen_schedule_title),
     DOUBLE_TAP_WAKE(listOf(RearScreenTiming), R.string.rear_double_tap_wake_section),
     DOUBLE_TAP_SLEEP(listOf(RearScreenTiming), R.string.rear_double_tap_sleep_section),
@@ -80,6 +82,8 @@ internal enum class SearchTarget(
     DISPLAY_RESET(listOf(RearDesktop), R.string.rear_display_reset_title, R.string.rear_display_reset_summary),
     REAR_CAST(listOf(RearDesktop), R.string.rear_cast_title, R.string.rear_cast_tile_usage_summary),
     CAST_SLEEP_MAIN(listOf(RearDesktop), R.string.rear_cast_sleep_main_title, R.string.rear_cast_sleep_main_summary),
+    AUTO_CAST(listOf(RearDesktop), R.string.auto_cast_title, R.string.auto_cast_summary,
+        aliases = listOf("自动投放", "自动投屏", "auto cast")),
     REAR_RECORD(listOf(RearDesktop), R.string.rear_record_title),
     REAR_RECORD_SHELL(listOf(RearDesktop), R.string.rear_record_shell_title, R.string.rear_record_shell_summary),
 
@@ -129,6 +133,7 @@ internal enum class SearchTarget(
         get() = when (this) {
             SCREEN_OFF_TIMEOUT, KEEP_ON_IN_GAME -> "sleep"
             SCREEN_SCHEDULE -> "schedule"
+            LOW_BATTERY_SAVER -> "low_battery"
             DOUBLE_TAP_WAKE, DOUBLE_TAP_SLEEP -> "double_tap"
             DISABLE_LONG_PRESS, AUTO_WALLPAPER, REMOVE_WALLPAPER_LIMIT, FIX_APPLY -> "wallpaper"
             VIDEO_RESUME, VIDEO_UNLOCK_LIMITS, VIDEO_KEEP_AUDIO -> "video_wallpaper"
@@ -142,7 +147,7 @@ internal enum class SearchTarget(
             LYRIC_SUBTITLE, LYRIC_SIZE, LYRIC_ALIGN, LYRIC_EMPTY -> "style"
             LYRIC_APPS -> "apps_header"
             DESKTOP_DENSITY, CAST_DENSITY, AVOID_CAMERA, DISPLAY_RESET -> "density"
-            REAR_CAST, CAST_SLEEP_MAIN -> "cast_usage"
+            REAR_CAST, CAST_SLEEP_MAIN, AUTO_CAST -> "cast_usage"
             REAR_RECORD, REAR_RECORD_SHELL -> "recording"
             MONET, KEY_COLOR -> "color"
             TOP_BAR_BLUR, BOTTOM_BAR_STYLE, BOTTOM_BAR_BLUR, FUNCTION_COUNT -> "bars"

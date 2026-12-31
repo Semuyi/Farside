@@ -31,5 +31,6 @@ internal enum class HomeRoute : NavKey {
     RearContent,
     RearLyricDisplay,
     RearLyricAppPicker,
-    RearNotificationAppPicker
+    RearNotificationAppPicker,
+    AutoCastAppPicker
 }

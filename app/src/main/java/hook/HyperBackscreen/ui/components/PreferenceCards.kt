@@ -47,7 +47,7 @@ import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.ExpandLess
-import top.yukonga.miuix.kmp.icon.symbol.ExpandMore1
+import top.yukonga.miuix.kmp.icon.symbol.ExpandMore
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -198,7 +198,7 @@ internal fun ColumnScope.CollapsibleFunctionGroup(
             ) { isExpanded ->
                 Icon(
                     painter = rememberSymbolPainter(
-                        if (isExpanded) MiuixIcons.Symbol.ExpandLess else MiuixIcons.Symbol.ExpandMore1
+                        if (isExpanded) MiuixIcons.Symbol.ExpandLess else MiuixIcons.Symbol.ExpandMore
                     ),
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),

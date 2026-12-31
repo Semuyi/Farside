@@ -28,6 +28,8 @@ internal fun countEnabledFunctions(
     removeStickyNoteLimit: Boolean = false,
     fixRearCallButtons: Boolean = false,
     rearNotifications: Boolean = false,
+    lowBatterySaver: Boolean = false,
+    autoCastEnabled: Boolean = false,
 ): Int = listOf(
     disableLongPress,
     removeWallpaperLimit,
@@ -44,6 +46,8 @@ internal fun countEnabledFunctions(
     rearScreenOffTimeoutActive,
     faceEnrollmentCompat,
     keepRearScreenOnInGame,
+    lowBatterySaver,
+    autoCastEnabled,
     doubleTapSleepFilterActive,
     musicWidgetWhitelistActive,
     rearMedia.videoResume,

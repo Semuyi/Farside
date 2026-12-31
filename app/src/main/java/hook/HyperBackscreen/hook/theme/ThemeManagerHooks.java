@@ -49,6 +49,7 @@ import org.json.JSONObject;
 import hook.HyperBackscreen.bridge.PrefsBridge;
 import hook.HyperBackscreen.common.Constants;
 import hook.HyperBackscreen.common.ModuleStrings;
+import hook.HyperBackscreen.common.NativeRearFeatures;
 import hook.HyperBackscreen.common.RearPresetMerger;
 import hook.HyperBackscreen.common.BackgroundTasks;
 import hook.HyperBackscreen.hook.target.MethodTarget;
@@ -681,7 +682,7 @@ public final class ThemeManagerHooks {
         }
     }
 
-    public void installRearScreenPersonalizationPresetHook(@NonNull ClassLoader classLoader) {
+    public void installLegacyThemeUnlockHooks(@NonNull ClassLoader classLoader) {
         Method cmfMethod = TargetResolver.resolveMethod(classLoader, ThemeMethodTargets.SETTING_HELPER_CMF);
         if (cmfMethod != null) {
             module.hookMethodIfPresent(
@@ -708,7 +709,9 @@ public final class ThemeManagerHooks {
         } else {
             module.log(Log.DEBUG, Constants.LOG_TAG, "Rear personalization version hook target missing");
         }
+    }
 
+    public void installRearPresetMergeHook(@NonNull ClassLoader classLoader) {
         Method presetMethod = TargetResolver.resolveMethod(classLoader, ThemeMethodTargets.PRESET_REPOSITORY_LIST);
         if (presetMethod == null) {
             module.log(Log.DEBUG, Constants.LOG_TAG, "Rear personalization preset hook target missing");
@@ -719,7 +722,9 @@ public final class ThemeManagerHooks {
                 Constants.THEME_REAR_PRESET_REPOSITORY_CLASS + "#" + presetMethod.getName(),
                 chain -> {
                     Object result = chain.proceed();
-                    if (!PrefsBridge.shouldEnable18ProFeatures(module)) return result;
+                    // 原生系统不受「解锁 18 Pro 功能」开关控制，始终合并补充模板。
+                    if (!NativeRearFeatures.isNative()
+                            && !PrefsBridge.shouldEnable18ProFeatures(module)) return result;
                     return ensureRearPersonalizationPresets(result, chain.getThisObject());
                 }
         );

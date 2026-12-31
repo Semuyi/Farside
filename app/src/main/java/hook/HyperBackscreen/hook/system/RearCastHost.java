@@ -133,6 +133,8 @@ public final class RearCastHost {
             handler.post(() -> RearDesktopHost.start(module, context, handler));
             // 背屏应用避开摄像头：建原生适配背屏的应用索引。
             handler.post(() -> RearCameraAvoidance.start(module, context, handler));
+            // 自动投放：在名单应用停留在主屏时自动调用同一个投放逻辑。
+            handler.post(() -> AutoCastHost.start(module, context, handler));
         }
     }
 
@@ -289,7 +291,7 @@ public final class RearCastHost {
     }
 
     @NonNull
-    private static Reply execute(@NonNull ModuleMain module, @NonNull Context context, @NonNull Op op) {
+    static Reply execute(@NonNull ModuleMain module, @NonNull Context context, @NonNull Op op) {
         String missing = SystemApi.resolveTaskApi();
         if (missing != null) {
             module.log(Log.WARN, TAG, LOG_LABEL + ": " + missing);

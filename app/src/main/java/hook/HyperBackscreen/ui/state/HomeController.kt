@@ -217,6 +217,31 @@ internal class HomeController(
         PrefsBridge.writeKeepRearScreenOnInGameFromUi(context, value)
     }
 
+    fun setLowBatterySaver(value: Boolean) {
+        settings = settings.copy(lowBatterySaver = value)
+        PrefsBridge.writeLowBatterySaverEnabledFromUi(context, value)
+    }
+
+    fun setLowBatterySaverThreshold(value: String) {
+        settings = settings.copy(lowBatterySaverThreshold = value)
+        PrefsBridge.writeLowBatterySaverThresholdFromUi(context, value)
+    }
+
+    fun setAutoCastEnabled(value: Boolean) {
+        settings = settings.copy(autoCastEnabled = value)
+        PrefsBridge.writeAutoCastEnabledFromUi(context, value)
+    }
+
+    fun setAutoCastOnlyCharging(value: Boolean) {
+        settings = settings.copy(autoCastOnlyCharging = value)
+        PrefsBridge.writeAutoCastOnlyChargingFromUi(context, value)
+    }
+
+    fun setAutoCastPackages(value: String) {
+        settings = settings.copy(autoCastPackages = value)
+        PrefsBridge.writeAutoCastPackagesFromUi(context, value)
+    }
+
     fun setBottomBarStyle(style: BottomBarStyle) {
         app = app.copy(bottomBarStyle = style)
         PrefsBridge.writeBottomBarStyle(context, style.prefValue)

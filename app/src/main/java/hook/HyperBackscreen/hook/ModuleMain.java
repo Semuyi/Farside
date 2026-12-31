@@ -177,12 +177,15 @@ public class ModuleMain extends XposedModule {
                             subScreenCenterHooks.setLauncherTouchObserver(rearAppWidgetHooks::onLauncherTouch));
             case Constants.THEME_STORE_PACKAGE -> {
                 steps.add("wallpaper limit", themeManagerHooks::installWallpaperLimitHook);
+                // 系统原生支持时也要装：补充模板里可能有系统还没带上的新壁纸（如创意时间「浮光」），
+                // 合并只补宿主列表里没有的条目，系统自带全部条目时等于不做事。
+                steps.add("personalization preset", themeManagerHooks::installRearPresetMergeHook);
                 // 18 Pro 系列背屏功能的解锁：系统已原生支持时整组不装，交给系统。
                 if (!NativeRearFeatures.isNative()) {
                     steps.add("device identity", themeManagerHooks::installThemeDeviceIdentityHooks)
                             .add("network device", themeManagerHooks::installThemeNetworkDeviceSpoofHook)
                             .add("legacy download", themeManagerHooks::installThemeLegacyDownloadHook)
-                            .add("personalization preset", themeManagerHooks::installRearScreenPersonalizationPresetHook)
+                            .add("legacy theme unlock", themeManagerHooks::installLegacyThemeUnlockHooks)
                             .add("AI app index sync", themeManagerHooks::installThemeAiAppIndexSyncHooks)
                             .add("AI visibility", themeManagerHooks::installThemeSettingsAiVisibilityHooks)
                             // 人脸录入数：原生支持的系统能自己读到录入数，AI 伙伴的人脸检查不需要模块补。
