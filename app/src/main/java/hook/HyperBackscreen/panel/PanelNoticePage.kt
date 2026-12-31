@@ -47,8 +47,14 @@ internal class PanelNoticePage(
     private var offset = 0
     private var busy = false
     private var pendingRefresh = false
-    private var covered = false
+    private var pendingRetries = 0
+    private var retryScheduled = false
+    private var loadingShown = false
     private var screenOff = false
+    private val retry = Runnable {
+        retryScheduled = false
+        if (open) load()
+    }
     private val expanded = mutableSetOf<String>()
     private var visibleRows: List<String>? = null
     private var clearAllId: String? = null
@@ -90,17 +96,14 @@ internal class PanelNoticePage(
             super.onDetachedFromWindow()
         }
 
-        override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
-            super.onWindowFocusChanged(hasWindowFocus)
-            if (open) {
-                covered = !hasWindowFocus
-                if (hasWindowFocus) load() else conceal()
-            }
-        }
-
         override fun onVisibilityAggregated(isVisible: Boolean) {
             super.onVisibilityAggregated(isVisible)
-            if (open && !isVisible) conceal()
+            if (!open) return
+            if (!isVisible) {
+                conceal()
+            } else if (visibleRows == null) {
+                load()
+            }
         }
     }.apply {
         visibility = View.GONE
@@ -121,7 +124,6 @@ internal class PanelNoticePage(
         view.visibility = View.VISIBLE
         if (!open) {
             open = true
-            covered = false
             screenOff = false
             watchKeyguard(true)
             runCatching {
@@ -132,6 +134,7 @@ internal class PanelNoticePage(
                     Constants.PERMISSION_SYNC_HOST, null, Context.RECEIVER_EXPORTED)
             }
             message(strings.noticeLoad)
+            loadingShown = true
         }
         load()
     }
@@ -154,6 +157,7 @@ internal class PanelNoticePage(
         generation++
         busy = false
         pendingRefresh = false
+        loadingShown = false
         expanded.clear()
         visibleRows = null
         clearAllId = null
@@ -170,6 +174,9 @@ internal class PanelNoticePage(
         if (!open) return
         open = false
         lastLoad = null
+        pendingRetries = 0
+        retryScheduled = false
+        view.removeCallbacks(retry)
         watchKeyguard(false)
         runCatching { context.unregisterReceiver(changes) }
         reset()
@@ -181,7 +188,7 @@ internal class PanelNoticePage(
     }
 
     private fun canRead(): Boolean {
-        if (!open || covered || screenOff || !session.isActive || !view.isShown) return false
+        if (!open || screenOff || !session.isActive || !view.isShown) return false
         if (RearPanelData.unlocked(context)) return true
         conceal()
         return false
@@ -204,10 +211,23 @@ internal class PanelNoticePage(
             if (BuildConfig.DEBUG && lastLoad != ok) Log.d(Constants.LOG_TAG, "Notice panel: loaded=$ok")
             lastLoad = ok
             if (!ok) {
+                // 开机后通知监听服务尚未连上或解锁状态未稳定时，先保持加载提示并自动重试。
+                if (result.getBoolean("pending") && pendingRetries < MAX_PENDING_RETRIES) {
+                    pendingRetries++
+                    pendingRefresh = false
+                    if (visibleRows == null && !loadingShown) {
+                        reset()
+                        loadingShown = true
+                        message(strings.noticeLoad)
+                    }
+                    scheduleRetry()
+                    return@request
+                }
                 reset()
                 message(strings.noticeAccess, retry = true)
                 return@request
             }
+            pendingRetries = 0
             runCatching { render(result, status) }.onFailure {
                 reset()
                 message(strings.noticeChanged, retry = true)
@@ -217,6 +237,12 @@ internal class PanelNoticePage(
                 load()
             }
         }
+    }
+
+    private fun scheduleRetry() {
+        if (retryScheduled) return
+        retryScheduled = true
+        view.postDelayed(retry, PENDING_RETRY_MS)
     }
 
     private fun act(command: String, id: String, text: String? = null) {
@@ -424,5 +450,10 @@ internal class PanelNoticePage(
     private fun fill(color: Int, corner: Int) = GradientDrawable().apply {
         setColor(color)
         cornerRadius = context.dp(corner)
+    }
+
+    private companion object {
+        const val PENDING_RETRY_MS = 500L
+        const val MAX_PENDING_RETRIES = 20
     }
 }

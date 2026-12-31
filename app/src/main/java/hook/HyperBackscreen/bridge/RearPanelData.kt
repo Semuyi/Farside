@@ -50,21 +50,28 @@ internal object RearPanelData {
     @JvmStatic
     fun query(context: Context, command: String?, args: Bundle?): Bundle = runCatching {
         when (command) {
-            LIST, DISMISS, DISMISS_ALL, REPLY -> {
+            LIST -> {
+                if (!RearNoticeListener.granted(context) ||
+                    !PrefsBridge.readForUi(context, Constants.KEY_REAR_NOTIFICATIONS, false)
+                ) return Bundle()
+                // 开机解锁前后通知监听服务还在重连时，调用方应继续等，不显示成未授权。
+                if (!unlocked(context)) return Bundle().apply { putBoolean("pending", true) }
+                val service = RearNoticeListener.connected
+                    ?: return Bundle().apply { putBoolean("pending", true) }
+                val page = service.page(args?.getInt("start") ?: 0)
+                if (canShowMessages(context) && service === RearNoticeListener.connected) page
+                else Bundle().apply { putBoolean("pending", true) }
+            }
+            DISMISS, DISMISS_ALL, REPLY -> {
                 if (!canShowMessages(context)) return Bundle()
                 val service = RearNoticeListener.connected ?: return Bundle()
-                if (command == LIST) {
-                    val page = service.page(args?.getInt("start") ?: 0)
-                    if (canShowMessages(context) && service === RearNoticeListener.connected) page else Bundle()
-                } else {
-                    val id = args?.getString("id") ?: return Bundle()
-                    val accepted = when (command) {
-                        DISMISS_ALL -> service.dismissAll(id)
-                        REPLY -> service.act(id, args.getString("reply") ?: return Bundle())
-                        else -> service.act(id, null)
-                    }
-                    Bundle().apply { putBoolean("ok", accepted) }
+                val id = args?.getString("id") ?: return Bundle()
+                val accepted = when (command) {
+                    DISMISS_ALL -> service.dismissAll(id)
+                    REPLY -> service.act(id, args.getString("reply") ?: return Bundle())
+                    else -> service.act(id, null)
                 }
+                Bundle().apply { putBoolean("ok", accepted) }
             }
             STEPS, NOTICES, USB -> {
                 if (!PrefsBridge.readEnableBatteryRingForUi(context) ||
