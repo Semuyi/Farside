@@ -176,27 +176,31 @@ function Require-FileOrDirectory {
 
 $normalTemplatePath = Join-Path $romRootResolved "product\media\rearscreen\template\normal\rearScreen.json"
 
-$presetIds = @("315e51f4-611c-4214-b8f0-6300cf17e64e", "123fb13f-99b2-48d0-bc59-20621fb36cd0",
-    "c15afcf5-04ad-4aac-863f-1ecc29c512b1")
+$floatLightId = "315e51f4-611c-4214-b8f0-6300cf17e64e"
+$presetIds = @($floatLightId)
+if (!$Supplement) {
+    $presetIds += @("123fb13f-99b2-48d0-bc59-20621fb36cd0", "c15afcf5-04ad-4aac-863f-1ecc29c512b1")
+}
 
 function New-SupplementStage {
     $normal = Get-Content -Raw -Encoding UTF8 -LiteralPath $normalTemplatePath | ConvertFrom-Json
-    $normal.products = @($normal.products | Where-Object type -in @("watch", "cutePet"))
-    $normal.count = $normal.products.Count
-    $moduleItems = foreach ($category in $normal.products) {
-        $category.items = @($category.items | Where-Object resId -in $presetIds)
-        foreach ($item in $category.items) {
-            foreach ($field in @("resLocalPath", "metaPath", "rightPath", "resPreviewPath")) {
-                $path = [string]$item.$field
-                if ($path -notmatch '^/product/etc/precust_theme/theme/\.data/[\w./-]+$' -or $path.Contains("..")) {
-                    throw "Invalid preset resource: $path"
-                }
-                Copy-ThemeResource -AbsolutePath $path
-            }
-            [PSCustomObject]@{ Category = $category.type; Item = $item }
-        }
-        Set-ThemeItemPaths -Category $category
+    $normal.products = @($normal.products | Where-Object type -eq "watch")
+    if ($normal.products.Count -ne 1) { throw "Expected one watch category" }
+    $normal.count = 1
+    $watch = $normal.products[0]
+    $watch.items = @($watch.items | Where-Object resId -eq $floatLightId)
+    if ($watch.items.Count -ne 1 -or $watch.items[0].resType -ne "cmf") {
+        throw "Expected exactly one Float Light preset in watch"
     }
+    $item = $watch.items[0]
+    foreach ($field in @("resLocalPath", "metaPath", "rightPath", "resPreviewPath")) {
+        $path = [string]$item.$field
+        if ($path -notmatch '^/product/etc/precust_theme/theme/\.data/[\w./-]+$' -or $path.Contains("..")) {
+            throw "Invalid preset resource: $path"
+        }
+        Copy-ThemeResource -AbsolutePath $path
+    }
+    Set-ThemeItemPaths -Category $watch
     $resources = Join-Path $stagePath "mibackscreen_resources"
     Write-Json -Path (Join-Path $resources "template\normal\rearScreen.json") -Value $normal
     $hashes = foreach ($file in Get-ChildItem -LiteralPath $resources -Recurse -File -Force | Sort-Object FullName) {
@@ -208,7 +212,7 @@ function New-SupplementStage {
         $source = Join-Path $packagingRoot $name
         Write-Utf8Lf -Path (Join-Path $stagePath $name) -Text (Get-Content -Raw -Encoding UTF8 -LiteralPath $source)
     }
-    return $moduleItems
+    return [PSCustomObject]@{ Category = $watch.type; Item = $item }
 }
 
 function New-PersonalizationStage {
@@ -402,7 +406,7 @@ $normalSupplement.count = @($normalSupplement.products).Count
 
 New-Item -ItemType Directory -Path $stagePath -Force | Out-Null
 try {
-    $moduleItems = if ($Supplement) { New-SupplementStage } else { New-PersonalizationStage }
+    $moduleItems = @(if ($Supplement) { New-SupplementStage } else { New-PersonalizationStage })
     foreach ($id in $presetIds) {
         if (@($moduleItems | Where-Object { $_.Item.resId -eq $id }).Count -ne 1) {
             throw "Expected exactly one bundled preset: $id"

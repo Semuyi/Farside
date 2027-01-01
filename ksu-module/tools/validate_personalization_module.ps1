@@ -118,10 +118,11 @@ function Convert-DataPathToEntry {
     throw "Unsupported data path: $Path"
 }
 
-$requiredPresets = @{
-    "315e51f4-611c-4214-b8f0-6300cf17e64e" = "浮光"
-    "123fb13f-99b2-48d0-bc59-20621fb36cd0" = "小狍"
-    "c15afcf5-04ad-4aac-863f-1ecc29c512b1" = "皮皮"
+$floatLightId = "315e51f4-611c-4214-b8f0-6300cf17e64e"
+$requiredPresets = @{ $floatLightId = "浮光" }
+if (!$Supplement) {
+    $requiredPresets["123fb13f-99b2-48d0-bc59-20621fb36cd0"] = "小狍"
+    $requiredPresets["c15afcf5-04ad-4aac-863f-1ecc29c512b1"] = "皮皮"
 }
 
 function Assert-Presets($normal, $root) {
@@ -157,14 +158,13 @@ function Test-SupplementArchive {
     }
     $romTemplate = Join-Path $romResolved "product/media/rearscreen/$template"
     $romJson = Get-Content -LiteralPath $romTemplate -Raw -Encoding UTF8 | ConvertFrom-Json
-    $romJson.products = @($romJson.products | Where-Object type -in @("watch","cutePet"))
-    $romJson.count = 2
-    foreach ($category in $romJson.products) {
-        $category.items = @($category.items | Where-Object resId -in $requiredPresets.Keys)
-    }
-    $floatLight = @($romJson.products.items | Where-Object resType -eq "cmf")
-    if (@($romJson.products.items).Count -ne 3 -or $floatLight.Count -ne 1 -or $floatLight[0].cmfInfo.Count -ne 5) {
-        throw "Unexpected preset count or color count"
+    $romJson.products = @($romJson.products | Where-Object type -eq "watch")
+    if ($romJson.products.Count -ne 1) { throw "Expected one watch category" }
+    $romJson.count = 1
+    $watch = $romJson.products[0]
+    $watch.items = @($watch.items | Where-Object resId -eq $floatLightId)
+    if ($watch.items.Count -ne 1 -or $watch.items[0].resType -ne "cmf" -or $watch.items[0].cmfInfo.Count -ne 5) {
+        throw "Expected Float Light with five colors"
     }
     $resources = @{}
     foreach ($item in $romJson.products.items) {
@@ -191,7 +191,9 @@ function Test-SupplementArchive {
         throw "Supplement template mismatch"
     }
     $resources[$template] = $null
-    if ($names.Count -ne ($resources.Count + $textNames.Count)) { throw "Unexpected extra files" }
+    if ($resources.Count -ne 10 -or $names.Count -ne ($resources.Count + $textNames.Count)) {
+        throw "Expected only the Float Light template, theme, metadata, rights and six previews"
+    }
     $hashes = foreach ($key in $resources.Keys) {
         $stream = $archive.GetEntry("$prefix$key").Open()
         try { $hash = Get-StreamSha256 $stream } finally { $stream.Dispose() }

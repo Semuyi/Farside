@@ -11,5 +11,5 @@ set_perm_recursive "$MODPATH" 0 0 0755 0644
 for script in customize service uninstall; do
     set_perm "$MODPATH/$script.sh" 0 0 0755
 done
-ui_print "- 浮光、小狍和皮皮已校验，重启后可在背屏个性化的「创意时间」和「萌宠」中使用。"
+ui_print "- 浮光资源已校验，重启后可在背屏个性化的「创意时间」中使用。"
 ui_print "- 请在 LSPosed 中为 Farside 勾选主题商店。"

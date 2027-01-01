@@ -198,8 +198,8 @@ ksu-module/                  Rear-screen add-on resource module (KernelSU / Magi
 
 Choose one KernelSU / Magisk package based on the rear-screen resources your system provides. Enable the Theme Manager scope for Farside and reboot after installation.
 
-- **Supplement** `Farside_Presets_v1.zip` adds the Creative Time wallpaper 浮光 and the pets 小狍 and 皮皮 on systems with native rear-screen features, including some OS4.0.10.0 builds.
-- **Full package** `Farside_v1.8.zip` provides 14 personalization presets, including all three above, and six app cards for older systems.
+- **Supplement** `Farside_Presets_v1.zip` adds only the Creative Time wallpaper 浮光 on systems that have native rear-screen features but lack this wallpaper, including some OS4.0.10.0 builds. If you installed the 75 MB supplement, install the 45 MB update over it and reboot.
+- **Full package** `Farside_v1.8.zip` provides 14 personalization presets, including 浮光, 小狍 and 皮皮, and six app cards for older systems.
 
 If all resources are already present, you can use the system presets directly. The build extracts resources from a ROM. See [ksu-module/README.md](ksu-module/README.md) for build and validation instructions.
 
