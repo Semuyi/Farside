@@ -99,6 +99,16 @@ def build(base_path, out_dir):
     generated[UPDATE_BINARY] = binary
     generated[UPDATER_SCRIPT] = script
 
+    # 同版本覆盖升级时，底包必须已经采用 NFC 版萌宠模板。
+    with zipfile.ZipFile(base_path) as base:
+        normal = json.loads(base.read("mibackscreen_resources/media/rearscreen/template/normal/rearScreen.json"))
+        for name, rid in (("皮皮", "ff37b3ed-214a-483c-a196-33889cafc2d9"),
+                          ("小狍", "b0337e5d-516d-4fa6-8a1e-0722116cfd81")):
+            matches = [(group["type"], item["resType"], item["resId"])
+                       for group in normal["products"] for item in group["items"] if item.get("resName") == name]
+            if matches != [("nfc", "nfc", rid)]:
+                fail("底包的%s预设不符合 NFC 版要求，请使用 build_personalization_module.ps1 从 ROM 构建" % name)
+
     os.makedirs(out_dir, exist_ok=True)
     tmp = out_path + ".tmp"
     kept = 0

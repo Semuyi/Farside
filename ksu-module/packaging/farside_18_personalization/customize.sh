@@ -106,15 +106,18 @@ has_preset() {
     return 1
 }
 missing=0
-for id in 315e51f4-611c-4214-b8f0-6300cf17e64e 123fb13f-99b2-48d0-bc59-20621fb36cd0 c15afcf5-04ad-4aac-863f-1ecc29c512b1; do
+for id in 315e51f4-611c-4214-b8f0-6300cf17e64e b0337e5d-516d-4fa6-8a1e-0722116cfd81 ff37b3ed-214a-483c-a196-33889cafc2d9; do
     has_preset "$id" || missing=$((missing + 1))
 done
 
-if [ "$TOO_NEW" = "1" ] && [ "$missing" = "0" ]; then
-    abort "! 当前系统 $HYPER_VER 已包含浮光、小狍和皮皮，可直接使用系统预设。"
+# 已安装的完整包仍需覆盖升级，以更新模块目录中的预设。
+if [ "$TOO_NEW" = "1" ] && [ "$missing" = "0" ] && [ ! -f "/data/adb/modules/$MODID/service.sh" ]; then
+    abort "! 当前系统 $HYPER_VER 已包含浮光和 NFC 版小狍、皮皮，可直接使用系统预设。"
 fi
-if [ "$TOO_NEW" = "1" ]; then
-    ui_print "- 系统 $HYPER_VER 在浮光、小狍和皮皮中缺少 $missing 套，继续安装完整资源。"
+if [ "$TOO_NEW" = "1" ] && [ "$missing" = "0" ]; then
+    ui_print "- 更新已安装的完整包，保留系统已有的预设。"
+elif [ "$TOO_NEW" = "1" ]; then
+    ui_print "- 系统 $HYPER_VER 在浮光和 NFC 版小狍、皮皮中缺少 $missing 套，继续安装完整资源。"
 elif [ -n "$HYPER_NUM" ]; then
     ui_print "- HyperOS 版本低于 4.0.10.0，这个模块用得上"
 else
@@ -122,7 +125,7 @@ else
 fi
 
 if [ ! -d "$MODPATH/mibackscreen_resources" ]; then
-    abort "! 安装包里没有 mibackscreen_resources 目录（背屏资源），这个包不完整，多半是下载或传输的时候断掉了。把模块包重新下载一遍（完整包大约 208 MB），再用管理器装。"
+    abort "! 安装包缺少 mibackscreen_resources 目录（背屏资源），请重新下载完整包并通过管理器安装。"
 fi
 
 if [ ! -d "$MODPATH/appcard_entries" ]; then

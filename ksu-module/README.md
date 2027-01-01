@@ -5,12 +5,12 @@
 | 安装包 | 适用情况 | 资源 |
 | --- | --- | --- |
 | `Farside_Presets_v1.zip` | 已具备新版背屏功能、缺少「浮光」，例如部分 OS4.0.10.0 系统 | 仅「创意时间」中的浮光壁纸及其预览图、元数据和授权文件 |
-| `Farside_v1.8.zip` | 需要新版背屏个性化和应用卡资源的旧系统 | 14 套个性化资源（含浮光、小狍和皮皮）和 6 套应用卡 |
+| `Farside_v1.8.zip` | 需要新版背屏个性化和应用卡资源的旧系统 | 12 套个性化资源（含浮光和 NFC 版皮皮、小狍）和 6 套应用卡 |
 
 位于主仓的 `ksu-module/` 目录下，**源码与工具脚本受 git 管理**；二进制产物与逆向材料（`analysis/`、`rom_assets/`、`archive/`、`out/*.zip`、`out/*.apk`、`out/screenshots/`）被 `.gitignore` 排除，只留在本地，交付走 GitHub Release 附件。下文路径都相对主仓根目录。
 
 模块 id `mibackscreen_18_personalization`（**不改**，改名会断升级链），显示名「Farside 背屏附加资源」。源码目录名 `farside_18_personalization` 不进模块包，与 id 无关。
-完整包版本以 `ksu-module/packaging/farside_18_personalization/module.prop` 的 `version` / `versionCode` 为准（`1.8` / `24`）。同步、应用卡恢复与卸载通过 `flock` 互斥。守护任务检测到卸载标记后退出，卸载脚本等当前事务完成再清理。
+完整包版本以 `ksu-module/packaging/farside_18_personalization/module.prop` 的 `version` / `versionCode` 为准（`1.8` / `25`）。已安装约 219 MB 完整包的用户可直接覆盖安装约 189 MB 的新版并重启。主题商店合并预设时，按分类、资源类型和 ID 跳过系统已有的条目。同步、应用卡恢复与卸载通过 `flock` 互斥。守护任务检测到卸载标记后退出，卸载脚本等当前事务完成再清理。
 
 增量包的模块 ID 为 `farside_float_light`，版本由 `ksu-module/packaging/farside_float_light/module.prop` 维护。已安装约 75 MB 增量包的用户可直接覆盖安装约 45 MB 的新版并重启。开机时模块校验 SHA-256 并更新 `/data/system/theme_magic/users/0/farside_float_light`，清理旧增量包附带的萌宠资源。系统自带的萌宠和应用卡索引保持原样。
 
@@ -74,7 +74,7 @@ adb reboot
 
 | 文件 | 用途 |
 | --- | --- |
-| `build_personalization_module.ps1` | 从指定 ROM 构建最终 zip：复制模块脚本与 webroot 并统一成「UTF-8 无 BOM + LF」，生成补充模板（normal 为完整的 18 Pro Max 模板，模块提供的条目改写到 data-root 并复制资源）、`appcard_entries/`，以及 Magisk 安装器 `META-INF/com/google/android/update-binary`（官方 module_installer）/ `updater-script`（`#MAGISK`） |
+| `build_personalization_module.ps1` | 从指定 ROM 构建模块，复制脚本与 webroot 并统一为 UTF-8 无 BOM 和 LF 换行。生成 normal 模板时，皮皮和小狍仅保留 NFC 版，模块提供的条目改写到 data-root 并复制资源。同步生成 `appcard_entries/` 和 Magisk 安装器 |
 | `validate_personalization_module.ps1` | 校验包结构（含 `appinfo_txn.sh`、`META-INF`）、脚本权限、原始字节里无 BOM / CR、JSON、补充模板（基准条目保留 ROM 路径，其余条目指向 data-root）、资源引用、ROM 文件哈希，以及 `module.prop` 的 id / version / versionCode（期望值读打包源文件，升版本只改 `module.prop`） |
 | `repack_from_previous.py` | 不需要 ROM 和 PowerShell：沿用上一版交付包里的 ROM 产物，换上当前脚本重新打包并按上面的规则校验（ROM 哈希改为与上一版逐字节比对）。只适用于 ROM 没变、只改了脚本 / webroot / module.prop 的情况。用法：`python ksu-module/tools/repack_from_previous.py --base <上一版模块包路径>` |
 | `sync_rom_assets.py` | 从 18 Pro Max ROM 解包目录提取规范化的增量背屏资源（14 套新增壁纸、6 套应用卡、3 份模板）到 `ksu-module/rom_assets/` 并生成 `manifest.json`；加 `--verify` 可逐文件校验 `rom_assets/` 哈希 |

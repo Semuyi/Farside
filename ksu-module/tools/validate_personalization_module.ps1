@@ -121,14 +121,21 @@ function Convert-DataPathToEntry {
 $floatLightId = "315e51f4-611c-4214-b8f0-6300cf17e64e"
 $requiredPresets = @{ $floatLightId = "浮光" }
 if (!$Supplement) {
-    $requiredPresets["123fb13f-99b2-48d0-bc59-20621fb36cd0"] = "小狍"
-    $requiredPresets["c15afcf5-04ad-4aac-863f-1ecc29c512b1"] = "皮皮"
+    $requiredPresets["b0337e5d-516d-4fa6-8a1e-0722116cfd81"] = "小狍"
+    $requiredPresets["ff37b3ed-214a-483c-a196-33889cafc2d9"] = "皮皮"
 }
 
 function Assert-Presets($normal, $root) {
     foreach ($id in $requiredPresets.Keys) {
         $match = @($normal.products.items | Where-Object resId -eq $id)
         if ($match.Count -ne 1 -or $match[0].resName -ne $requiredPresets[$id]) { throw "Preset: $id" }
+        if ($id -ne $floatLightId) {
+            $sameName = @($normal.products.items | Where-Object resName -eq $requiredPresets[$id])
+            $nfc = @($normal.products | Where-Object type -ceq "nfc")
+            if ($sameName.Count -ne 1 -or $match[0].resType -cne "nfc" -or $id -cnotin $nfc.items.resId) {
+                throw "Expected a single NFC preset for $($requiredPresets[$id])"
+            }
+        }
         foreach ($field in @("resLocalPath", "metaPath", "rightPath", "resPreviewPath")) {
             $path = [string]$match[0].$field
             if (!$path.StartsWith("$root/") -or !$archive.GetEntry("mibackscreen_resources/" + $path.Substring($root.Length + 1))) {
@@ -349,7 +356,7 @@ try {
         throw "Default supplemental template has unexpected categories"
     }
 
-    # normal 补充模板是完整的 18 Pro Max 模板：17 Pro Max 已有的条目保留 /product 路径 (anchor),
+    # normal 补充模板中，17 Pro Max 已有的条目保留 /product 路径 (anchor),
     # 其余条目全部指向 data-root，并且资源都在包内 (module item).
     $baselinePath = Join-Path (Split-Path -Parent $PSScriptRoot) "device_popsicle_template\normal\rearScreen.json"
     Require-File $baselinePath
@@ -367,6 +374,9 @@ try {
 
     $themeProperties = @("resPreviewPath", "resLocalPath", "rightPath", "metaPath")
     Assert-Presets $normal $dataRoot
+    if ($names -match '123fb13f-99b2-48d0-bc59-20621fb36cd0|c15afcf5-04ad-4aac-863f-1ecc29c512b1') {
+        throw "Unexpected non-NFC pet resource in the full package"
+    }
     $referencedEntries = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
     $moduleThemeItems = 0
     $moduleResTypes = @()
@@ -391,6 +401,7 @@ try {
             $moduleResTypes += [string]$item.resType
         }
     }
+    if ($moduleThemeItems -ne 12) { throw "Expected 12 bundled presets, found $moduleThemeItems" }
     foreach ($requiredType in @("ai-mate", "groupPhoto", "phoneCase")) {
         if ($moduleResTypes -notcontains $requiredType) {
             throw "Normal supplemental template provides no $requiredType item"

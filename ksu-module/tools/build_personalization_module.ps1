@@ -179,7 +179,7 @@ $normalTemplatePath = Join-Path $romRootResolved "product\media\rearscreen\templ
 $floatLightId = "315e51f4-611c-4214-b8f0-6300cf17e64e"
 $presetIds = @($floatLightId)
 if (!$Supplement) {
-    $presetIds += @("123fb13f-99b2-48d0-bc59-20621fb36cd0", "c15afcf5-04ad-4aac-863f-1ecc29c512b1")
+    $presetIds += @("b0337e5d-516d-4fa6-8a1e-0722116cfd81", "ff37b3ed-214a-483c-a196-33889cafc2d9")
 }
 
 function New-SupplementStage {
@@ -248,12 +248,17 @@ if ($baselineIds.Count -eq 0) {
     throw "The 17 Pro Max baseline template has no items: $baselineNormalPath"
 }
 
-# normal 补充模板直接使用 18 Pro Max 的完整 normal 模板，分类和条目顺序与 ROM 相同.
+# 保留 ROM 分类和条目顺序，皮皮和小狍使用系统 NFC 预设的类型和 ID。
 # 17 Pro Max 已有的条目保留 /product 原路径，APK 只用它们确定新条目的插入位置.
 # 其余条目由模块提供，路径改写到 data-root，资源随包复制.
 $normalSupplement = Clone-JsonNode -Value $sourceNormal
 $moduleItems = @()
 foreach ($category in @($normalSupplement.products)) {
+    if ($category.type -eq "cutePet") {
+        $category.items = @($category.items | Where-Object resId -NotIn @(
+            "123fb13f-99b2-48d0-bc59-20621fb36cd0", "c15afcf5-04ad-4aac-863f-1ecc29c512b1"
+        ))
+    }
     foreach ($item in @($category.items)) {
         if ([string]::IsNullOrWhiteSpace([string]$item.resId)) {
             throw "18 Pro Max normal template item has no resId in category $($category.type)"
