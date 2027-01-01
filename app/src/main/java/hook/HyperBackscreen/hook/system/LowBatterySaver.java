@@ -18,8 +18,7 @@ import io.github.libxposed.api.XposedModule;
  *
  * <p>电量与充电状态直接读 PowerManagerServiceImpl 的 {@code mBatteryLevel} / {@code mIsPowered}
  * 字段（同一个进程里的对象，读字段不跨进程）。状态由两个地方刷新：
- * {@link SystemServerHooks} 的电源相关钩子每次现读，以及定时关闭的 5 秒轮询兜底；
- * 其它钩子只读这里缓存的 volatile 结果，不在热路径上反复读偏好。
+ * {@link SystemServerHooks} 的电源事件和定时关闭的状态检查。每次判断都读取当前偏好。
  */
 final class LowBatterySaver {
     private static final String TAG = Constants.LOG_TAG;
@@ -29,10 +28,25 @@ final class LowBatterySaver {
     private static volatile WeakReference<Object> powerService;
     private static volatile boolean active;
     private static volatile boolean fieldsWarned;
-    private static volatile Field batteryLevelField;
-    private static volatile Field poweredField;
-    private static volatile Class<?> batteryLevelTarget;
-    private static volatile Class<?> poweredTarget;
+    private static final LowBatterySaverPolicy.State state = new LowBatterySaverPolicy.State();
+
+    private static final class Fields {
+        final Field level;
+        final Field powered;
+        final Field inner;
+
+        Fields(Class<?> type) {
+            level = findField(type, BATTERY_LEVEL_FIELD);
+            powered = findField(type, POWERED_FIELD);
+            inner = findField(type, "mPowerManagerService");
+        }
+    }
+
+    private static final ClassValue<Fields> FIELDS = new ClassValue<>() {
+        @Override protected Fields computeValue(Class<?> type) {
+            return new Fields(type);
+        }
+    };
 
     private LowBatterySaver() {
     }
@@ -52,27 +66,32 @@ final class LowBatterySaver {
     static boolean evaluate(@NonNull XposedModule module, @Nullable Object service) {
         if (service != null) observe(service);
         if (!PrefsBridge.isLowBatterySaverEnabled(module)) {
-            setActive(module, false, "disabled");
-            return false;
+            return update(module, -1, false, 0);
         }
         WeakReference<Object> reference = powerService;
         Object instance = service != null ? service : (reference == null ? null : reference.get());
         if (instance == null) return active;
-        // 电量与充电状态记在里面的 PowerManagerService 上，电源服务外壳本身没有这两个字段。
-        Object batterySource = batterySource(instance);
-        Integer level = readIntField(batterySource, BATTERY_LEVEL_FIELD);
-        Boolean powered = readBooleanField(batterySource, POWERED_FIELD);
-        if (level == null || powered == null) {
-            if (!fieldsWarned) {
-                fieldsWarned = true;
-                module.log(Log.WARN, TAG, "Low battery saver: battery fields unavailable");
+        try {
+            Fields fields = FIELDS.get(instance.getClass());
+            if ((fields.level == null || fields.powered == null) && fields.inner != null) {
+                instance = fields.inner.get(instance);
+                if (instance == null) return active;
+                fields = FIELDS.get(instance.getClass());
             }
-            return active;
+            if (fields.level == null || fields.powered == null) return unavailable(module);
+            return update(module, fields.level.getInt(instance), fields.powered.getBoolean(instance),
+                    PrefsBridge.readLowBatterySaverThreshold(module));
+        } catch (Throwable ignored) {
+            return unavailable(module);
         }
-        int threshold = PrefsBridge.readLowBatterySaverThreshold(module);
-        boolean next = LowBatterySaverPolicy.next(active, level, powered, threshold);
-        setActive(module, next, "level=" + level + "%, powered=" + powered + ", threshold=" + threshold + "%");
-        return next;
+    }
+
+    private static boolean unavailable(XposedModule module) {
+        if (!fieldsWarned) {
+            fieldsWarned = true;
+            module.log(Log.WARN, TAG, "Low battery saver: battery fields unavailable");
+        }
+        return active;
     }
 
     /** 定时关闭的 5 秒轮询里顺手更新，保证充电后能及时退出节能。 */
@@ -85,64 +104,16 @@ final class LowBatterySaver {
         return evaluate(module, null);
     }
 
-    private static synchronized void setActive(
-            @NonNull XposedModule module, boolean next, @NonNull String detail) {
+    private static synchronized boolean update(
+            @NonNull XposedModule module, int level, boolean powered, int threshold) {
+        boolean next = state.update(level, powered, threshold);
         if (active != next) {
             active = next;
+            String detail = threshold == 0 ? "disabled"
+                    : "level=" + level + "%, powered=" + powered + ", threshold=" + threshold + "%";
             module.log(Log.INFO, TAG, "Low battery saver: " + (next ? "on" : "off") + " (" + detail + ")");
         }
-    }
-
-    @Nullable
-    private static Integer readIntField(@NonNull Object target, @NonNull String name) {
-        try {
-            Class<?> type = target.getClass();
-            if (batteryLevelField == null || batteryLevelTarget != type) {
-                Field found = findField(type, name);
-                if (found == null) return null;
-                batteryLevelField = found;
-                batteryLevelTarget = type;
-            }
-            Object value = batteryLevelField.get(target);
-            return value instanceof Integer ? (Integer) value : null;
-        } catch (Throwable ignored) {
-            return null;
-        }
-    }
-
-    @Nullable
-    private static Boolean readBooleanField(@NonNull Object target, @NonNull String name) {
-        try {
-            Class<?> type = target.getClass();
-            if (poweredField == null || poweredTarget != type) {
-                Field found = findField(type, name);
-                if (found == null) return null;
-                poweredField = found;
-                poweredTarget = type;
-            }
-            Object value = poweredField.get(target);
-            return value instanceof Boolean ? (Boolean) value : null;
-        } catch (Throwable ignored) {
-            return null;
-        }
-    }
-
-    /** 电源服务外壳自己带电池字段就用它，否则取它里面的 PowerManagerService。 */
-    @NonNull
-    private static Object batterySource(@NonNull Object service) {
-        if (findField(service.getClass(), BATTERY_LEVEL_FIELD) != null) return service;
-        Object inner = readObjectField(service, "mPowerManagerService");
-        return inner != null ? inner : service;
-    }
-
-    @Nullable
-    private static Object readObjectField(@NonNull Object target, @NonNull String name) {
-        try {
-            Field field = findField(target.getClass(), name);
-            return field == null ? null : field.get(target);
-        } catch (Throwable ignored) {
-            return null;
-        }
+        return next;
     }
 
     @Nullable

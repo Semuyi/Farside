@@ -1,5 +1,6 @@
 package hook.HyperBackscreen.common;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
@@ -44,11 +45,31 @@ public class AutoCastPolicyTest {
     }
 
     @Test
-    public void cooldownAppliesOnlyToSamePackageWithinThirtySeconds() {
-        assertTrue(AutoCastPolicy.inCooldown("com.tencent.qqlive", "com.tencent.qqlive", 10_000L, 39_999L));
-        assertFalse(AutoCastPolicy.inCooldown("com.tencent.qqlive", "com.tencent.qqlive", 10_000L, 40_000L));
-        assertFalse(AutoCastPolicy.inCooldown("tv.danmaku.bili", "com.tencent.qqlive", 10_000L, 12_000L));
-        assertFalse(AutoCastPolicy.inCooldown("com.tencent.qqlive", null, 10_000L, 12_000L));
-        assertFalse(AutoCastPolicy.inCooldown(null, "com.tencent.qqlive", 10_000L, 12_000L));
+    public void departureRestartsIndependentCooldown() {
+        AutoCastPolicy.State state = new AutoCastPolicy.State();
+        var a = new RearCastPolicy.TaskEntry(1, "a", 1, 1, true);
+        var b = new RearCastPolicy.TaskEntry(2, "b", 1, 1, true);
+        state.recordSuccessOrDeparture(a, 0, 1000);
+        state.recordSuccessOrDeparture(a, 0, 5000);
+        state.recordSuccessOrDeparture(b, 0, 8000);
+        assertEquals(25000, state.remaining(a, 0, 1, 10000));
+        assertEquals(0, state.remaining(a, 0, 1, 35000));
+        assertEquals(3000, state.remaining(b, 0, 2, 35000));
+        assertEquals(2000, state.remaining(b, 10, 2, 35000));
+    }
+
+    @Test
+    public void taskAndFocusChangesRestartDwellAndFailureHasNoCooldown() {
+        AutoCastPolicy.State state = new AutoCastPolicy.State();
+        var a = new RearCastPolicy.TaskEntry(1, "a", 1, 1, true);
+        var other = new RearCastPolicy.TaskEntry(2, "a", 1, 1, true);
+        assertFalse(AutoCastPolicy.sameTask(a, other));
+        assertFalse(AutoCastPolicy.sameTask(a, new RearCastPolicy.TaskEntry(1, "b", 1, 1, true)));
+        assertEquals(2000, state.remaining(a, 0, 1, 1000));
+        assertEquals(2000, state.remaining(a, 0, 3, 2999));
+        assertEquals(2000, state.remaining(other, 0, 3, 3000));
+        assertEquals(0, state.remaining(other, 0, 3, 5000));
+        state.interrupt();
+        assertEquals(2000, state.remaining(other, 0, 3, 5001));
     }
 }

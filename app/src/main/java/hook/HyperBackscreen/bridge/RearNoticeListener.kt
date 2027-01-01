@@ -6,12 +6,17 @@ import android.app.RemoteInput
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
+import android.os.SystemClock
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import android.util.Log
+import hook.HyperBackscreen.BuildConfig
+import hook.HyperBackscreen.common.BackgroundTasks
 import hook.HyperBackscreen.common.Constants
 import hook.HyperBackscreen.common.PackageListCodec
 
@@ -24,7 +29,9 @@ class RearNoticeListener : NotificationListenerService() {
 
     override fun onListenerConnected() {
         connected = this
-        changed()
+        reconnect.connected()
+        if (BuildConfig.DEBUG) Log.d(Constants.LOG_TAG, "Notice listener: connected")
+        RearPanelData.changed(this)
     }
 
     override fun onListenerDisconnected() = detach()
@@ -39,6 +46,7 @@ class RearNoticeListener : NotificationListenerService() {
         tokens.clear()
         if (connected === this) {
             connected = null
+            if (BuildConfig.DEBUG) Log.d(Constants.LOG_TAG, "Notice listener: disconnected")
             RearPanelData.changed(this)
         }
     }
@@ -178,8 +186,50 @@ class RearNoticeListener : NotificationListenerService() {
     }
 
     companion object {
+        private val reconnect = NoticeReconnect()
         @Volatile internal var connected: RearNoticeListener? = null
             private set
+
+        /** 调用方已检查通知使用权。进程被系统回收后，授权仍在，但服务可能尚未绑定。 */
+        fun connect(context: Context, fromPanel: Boolean = false): RearNoticeListener? {
+            connected?.let { return it }
+            if (reconnect.request(SystemClock.elapsedRealtime())) {
+                runCatching {
+                    requestRebind(ComponentName(context, RearNoticeListener::class.java))
+                    if (BuildConfig.DEBUG) Log.d(Constants.LOG_TAG, "Notice listener: requested rebind")
+                }.onFailure { Log.w(Constants.LOG_TAG, "Notice listener: rebind failed (${it.javaClass.simpleName})") }
+            }
+            if (fromPanel && connected == null && refresh.request(SystemClock.elapsedRealtime())) {
+                val app = context.applicationContext
+                Handler(Looper.getMainLooper()).postDelayed({
+                    if (connected == null) runCatching {
+                        BackgroundTasks.executeNotice { refreshRegistration(app) }
+                    }.onFailure { Log.w(Constants.LOG_TAG, "Notice listener: refresh queue unavailable") }
+                }, 600L)
+            }
+            return connected
+        }
+
+        // 自启动被系统拒绝后，requestRebind 有时不会触发新的绑定。仅在用户打开通知页且
+        // 服务仍未连接时，在清单默认启用与显式启用之间切换，让系统重新检查组件。
+        private val refresh = NoticeReconnect(30_000L)
+
+        private fun refreshRegistration(context: Context) {
+            runCatching {
+                if (connected != null || !granted(context) ||
+                    !PrefsBridge.readForUi(context, Constants.KEY_REAR_NOTIFICATIONS, false)) return
+                val component = ComponentName(context, RearNoticeListener::class.java)
+                val manager = context.packageManager
+                val state = when (manager.getComponentEnabledSetting(component)) {
+                    PackageManager.COMPONENT_ENABLED_STATE_DEFAULT -> PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                    PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
+                    else -> return
+                }
+                if (connected != null) return
+                manager.setComponentEnabledSetting(component, state, PackageManager.DONT_KILL_APP)
+                if (BuildConfig.DEBUG) Log.d(Constants.LOG_TAG, "Notice listener: refreshed registration")
+            }.onFailure { Log.w(Constants.LOG_TAG, "Notice listener: refresh failed (${it.javaClass.simpleName})") }
+        }
 
         fun granted(context: Context): Boolean = runCatching {
             context.getSystemService(NotificationManager::class.java)

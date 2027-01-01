@@ -521,9 +521,9 @@
     <string name="rear_call_buttons_summary">Restore answer, decline, end call and speaker controls on affected versions of the system rear call card</string>
     <string name="rear_call_buttons_system">The system handles rear call controls on this version</string>
     <string name="rear_notice_title">Rear notification center</string>
-    <string name="rear_notice_summary">Unlock to read notifications, clear the list or reply in the quick panel’s Alerts tab. Replies require app support.</string>
+    <string name="rear_notice_summary">View messages in the quick panel’s Alerts tab. Lock screen and rear notification settings apply while locked. Unlock to dismiss or reply in supported apps.</string>
     <string name="rear_notice_access">Notification access</string>
-    <string name="rear_notice_request">Allow Farside to read notifications on this device. Message content is hidden while locked</string>
+    <string name="rear_notice_request">Allow Farside to read notifications on this device. When details are hidden, only the app name and time appear while locked.</string>
     <string name="rear_notice_apps">Notification apps</string>
     <string name="rear_notice_all">All apps. Select apps to show only those apps</string>
     <string name="rear_notice_selected">Selected apps (%1$d). Clear the selection to show all</string>
@@ -674,6 +674,10 @@
     <string name="panel_tab_notices">Alerts</string>
     <string name="panel_notice_unlock">Unlock your phone to view notifications</string>
     <string name="panel_notice_load">Loading notifications</string>
+    <string name="panel_notice_disconnected">Notification service disconnected. Check background autostart for Farside.</string>
+    <string name="rear_notice_autostart">Background autostart</string>
+    <string name="rear_notice_autostart_summary">Allow Farside to connect to the notification service after restarts and updates.</string>
+    <string name="panel_notice_failed">Unable to load notifications</string>
     <string name="panel_notice_empty">No notifications to show</string>
     <string name="panel_notice_access">Enable the notification center and grant access in Farside</string>
     <string name="panel_notice_retry">Reload</string>

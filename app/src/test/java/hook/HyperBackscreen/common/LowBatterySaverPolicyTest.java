@@ -8,6 +8,23 @@ import org.junit.Test;
 
 public class LowBatterySaverPolicyTest {
     @Test
+    public void changingThresholdStartsFresh() {
+        LowBatterySaverPolicy.State state = new LowBatterySaverPolicy.State();
+        assertTrue(state.update(19, false, 20));
+        assertFalse(state.update(19, false, 15));
+        assertTrue(state.update(15, false, 15));
+        assertTrue(state.update(20, false, 15));
+        assertFalse(state.update(21, false, 15));
+    }
+
+    @Test
+    public void scheduledSleepKeepsItsChosenMode() {
+        assertFalse(LowBatterySaverPolicy.forceBlackScreen(true, true));
+        assertTrue(LowBatterySaverPolicy.forceBlackScreen(true, false));
+        assertFalse(LowBatterySaverPolicy.forceBlackScreen(false, false));
+    }
+
+    @Test
     public void parseThresholdKeepsOnlyAllowedValues() {
         assertEquals(10, LowBatterySaverPolicy.parseThreshold("10"));
         assertEquals(15, LowBatterySaverPolicy.parseThreshold("15"));

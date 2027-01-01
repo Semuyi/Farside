@@ -37,6 +37,13 @@ ORIGINAL_ENTRIES="$STATE_ROOT/appcard_original_entries"
 RETRY_DIR="$STATE_ROOT/uninstall_retry"
 ULOG="$STATE_ROOT/uninstall.log"
 
+# 先通知守护任务退出，再等待正在提交的事务完成。重试目录只包含清理脚本。
+if [ -f "$MODDIR/service.sh" ]; then
+    : > "$MODDIR/.uninstalling" || exit 1
+    exec 9<"$MODDIR/service.sh" || exit 1
+    flock 0 <&9 || exit 1
+fi
+
 lib_ok=1
 . "$MODDIR/appinfo_txn.sh" 2>/dev/null || lib_ok=0
 . "$MODDIR/appinfo_utils.sh" 2>/dev/null || lib_ok=0

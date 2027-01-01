@@ -22,6 +22,7 @@ import java.util.function.Consumer;
 import hook.HyperBackscreen.common.Constants;
 import hook.HyperBackscreen.common.BackgroundTasks;
 import hook.HyperBackscreen.bridge.PrefsBridge;
+import hook.HyperBackscreen.bridge.RearPanelData;
 import hook.HyperBackscreen.hook.appindex.PanelAppCard;
 import hook.HyperBackscreen.hook.target.SubScreenMembers;
 import hook.HyperBackscreen.hook.target.SubScreenTargets;
@@ -74,6 +75,21 @@ public final class DebugHostProbe {
                         });
                     } else if ("cards".equals(command)) cards(loader);
                     else if ("prefs".equals(command)) BackgroundTasks.execute(() -> preferences(ctx));
+                    else if ("notice-page".equals(command) && Constants.TARGET_PACKAGE.equals(ctx.getPackageName())) {
+                        Bundle args = new Bundle();
+                        // 可以在已解锁的设备上单独验证锁屏数据源，只记录结果状态。
+                        args.putBoolean("locked", intent.getBooleanExtra("locked", false));
+                        long start = android.os.SystemClock.elapsedRealtime();
+                        RearPanelData.INSTANCE.request(ctx, RearPanelData.LIST, args, page -> {
+                            Log.i(Constants.LOG_TAG, "PROBE notice-page loaded=" + page.getBoolean("ok")
+                                    + " pending=" + page.getBoolean("pending")
+                                    + " accessRequired=" + page.getBoolean("accessRequired")
+                                    + " locked=" + page.getBoolean("locked")
+                                    + " mode=" + page.getString("visibility")
+                                    + " ms=" + (android.os.SystemClock.elapsedRealtime() - start));
+                            return kotlin.Unit.INSTANCE;
+                        });
+                    }
                     else if ("battery-ring".equals(command)) {
                         boolean shown = hook.HyperBackscreen.batteryring.BatteryRingHost.previewForDebug(
                                 intent.getIntExtra("percent", -1), intent.getBooleanExtra("charging", false));

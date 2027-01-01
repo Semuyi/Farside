@@ -1388,16 +1388,16 @@ public final class PrefsBridge {
         return readForUi(context, Constants.KEY_AUTO_CAST_ENABLED, DEFAULT_AUTO_CAST_ENABLED);
     }
 
-    public static boolean writeAutoCastEnabledFromUi(@NonNull Context context, boolean enabled) {
-        return writeFromUiCommitted(context, Constants.KEY_AUTO_CAST_ENABLED, enabled);
+    public static void writeAutoCastEnabledFromUi(@NonNull Context context, boolean enabled) {
+        writeFromUi(context, Constants.KEY_AUTO_CAST_ENABLED, enabled);
     }
 
     public static boolean readAutoCastOnlyChargingForUi(@NonNull Context context) {
         return readForUi(context, Constants.KEY_AUTO_CAST_ONLY_CHARGING, DEFAULT_AUTO_CAST_ONLY_CHARGING);
     }
 
-    public static boolean writeAutoCastOnlyChargingFromUi(@NonNull Context context, boolean enabled) {
-        return writeFromUiCommitted(context, Constants.KEY_AUTO_CAST_ONLY_CHARGING, enabled);
+    public static void writeAutoCastOnlyChargingFromUi(@NonNull Context context, boolean enabled) {
+        writeFromUi(context, Constants.KEY_AUTO_CAST_ONLY_CHARGING, enabled);
     }
 
     @NonNull
@@ -1405,8 +1405,8 @@ public final class PrefsBridge {
         return readStringForUi(context, Constants.KEY_AUTO_CAST_PACKAGES, DEFAULT_AUTO_CAST_PACKAGES);
     }
 
-    public static boolean writeAutoCastPackagesFromUi(@NonNull Context context, @NonNull String packages) {
-        return writeStringFromUiCommitted(context, Constants.KEY_AUTO_CAST_PACKAGES, packages);
+    public static void writeAutoCastPackagesFromUi(@NonNull Context context, @NonNull String packages) {
+        writeStringFromUi(context, Constants.KEY_AUTO_CAST_PACKAGES, packages);
     }
 
     public static boolean readRearAvoidCameraForUi(@NonNull Context context) {

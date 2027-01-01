@@ -1,13 +1,18 @@
 # Farside 背屏附加资源模块（ksu-module）
 
-Farside 背屏附加资源模块适用于小米 17 Pro 系列（`popsicle`、`pandora`）。HyperOS 4.0.10.0 及以上系统已自带 18 Pro 背屏功能，安装脚本还会检查系统里有没有 18 Pro Max 的创意时间「浮光」资源：已有就中止并说明原因，没有就继续安装来补齐。请在 **KernelSU 系**或 **Magisk 系**管理器中安装 ZIP。安装脚本会检查管理器、机型、Android 版本（API 36 及以上）和安装包完整性，不满足时中止安装并在输出里写清原因；安装时会列出机型与系统版本。
+适用于小米 17 Pro（`pandora`）和 17 Pro Max（`popsicle`），需要 Android 16 或更高版本。在 KernelSU 或 Magisk 中选择一份 ZIP 安装，为 Farside 勾选主题商店作用域并重启。
+
+| 安装包 | 适用情况 | 资源 |
+| --- | --- | --- |
+| `Farside_Presets_v1.zip` | 已具备新版背屏功能，例如部分 OS4.0.10.0 系统 | 创意时间「浮光」、萌宠「小狍」「皮皮」及其预览图、元数据和授权文件 |
+| `Farside_v1.8.zip` | 需要新版背屏个性化和应用卡资源的旧系统 | 包含三套增量预设在内的 14 套个性化资源和 6 套应用卡 |
 
 位于主仓的 `ksu-module/` 目录下，**源码与工具脚本受 git 管理**；二进制产物与逆向材料（`analysis/`、`rom_assets/`、`archive/`、`out/*.zip`、`out/*.apk`、`out/screenshots/`）被 `.gitignore` 排除，只留在本地，交付走 GitHub Release 附件。下文路径都相对主仓根目录。
 
 模块 id `mibackscreen_18_personalization`（**不改**，改名会断升级链），显示名「Farside 背屏附加资源」。源码目录名 `farside_18_personalization` 不进模块包，与 id 无关。
-版本以 `ksu-module/packaging/farside_18_personalization/module.prop` 的 `version` / `versionCode` 为准（当前是 `1.8` / `23`），输出名规则 `Farside_v<version>.zip`。
+完整包版本以 `ksu-module/packaging/farside_18_personalization/module.prop` 的 `version` / `versionCode` 为准（`1.8` / `24`）。同步、应用卡恢复与卸载通过 `flock` 互斥。守护任务检测到卸载标记后退出，卸载脚本等当前事务完成再清理。
 
-小米 17 Pro Max 从 OS4.0.10.0 内测起系统自带 18 Pro 系列背屏功能和大部分这些资源；系统已含创意时间「浮光」时不需要安装本模块，没有时（例如部分 4.0.10.0 系统）仍靠它补齐资源。
+增量包的模块 ID 为 `farside_float_light`，版本由 `ksu-module/packaging/farside_float_light/module.prop` 维护。开机后核对 SHA-256，在 `/data/system/theme_magic/users/0/farside_float_light` 独立同步资源。主题商店按资源 ID 合并，已有条目保留原位。应用卡索引和当前壁纸保持原样。完整包在 OS4.0.10.0 及以上系统检查这三套预设，全部具备时提示直接使用系统预设。
 
 ## 目录
 
@@ -46,7 +51,14 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File .\ksu-module\tools\validate_person
   -ZipPath .\ksu-module\out\Farside_v1.8.zip
 ```
 
-使用 KernelSU 时，在已授权 root 的设备上执行以下命令。使用 Magisk 时，在管理器的模块页面选择从本地安装 `Farside_v1.8.zip`。两种方式安装后均需重启，让 `service.sh` 执行开机同步。
+增量包的构建与校验都使用 `-Supplement`，两条命令也可传入相同的 `-RomRoot` 指定 ROM 解包目录。
+
+```powershell
+pwsh -NoProfile -File .\ksu-module\tools\build_personalization_module.ps1 -Supplement
+pwsh -NoProfile -File .\ksu-module\tools\validate_personalization_module.ps1 -Supplement -ZipPath .\ksu-module\out\Farside_Presets_v1.zip
+```
+
+使用 KernelSU 时，在已授权 root 的设备上执行以下命令（以完整包为例）。使用 Magisk 时，在模块页面选择从本地安装。两种方式安装后均需重启，让 `service.sh` 执行开机同步。
 
 ```bash
 adb push ksu-module/out/Farside_v1.8.zip /data/local/tmp/

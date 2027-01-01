@@ -60,7 +60,7 @@ case "$DEVICE" in
     popsicle|pandora)
         ;;
     *)
-        abort "! 这台设备是 $DEVICE，模块只适配了小米 17 Pro（popsicle）和 17 Pro Max（pandora）。别的机型没有对应的背屏资源，装上去也用不到，先不装了。"
+        abort "! 当前设备为 $DEVICE，模块适用于小米 17 Pro（pandora）和 17 Pro Max（popsicle）。"
         ;;
 esac
 
@@ -87,7 +87,7 @@ EOF
     case "$V4" in ''|*[!0-9]*) V4=0 ;; esac
 fi
 
-# 4.0.10.0 起系统自带 18 Pro 背屏功能，只给更低版本装。
+# 4.0.10.0 起按系统实际提供的资源判断。
 TOO_NEW=0
 if [ "$V1" -gt 4 ]; then TOO_NEW=1; fi
 if [ "$V1" -eq 4 ]; then
@@ -96,23 +96,25 @@ if [ "$V1" -eq 4 ]; then
     if [ "$V2" -eq 0 ] && [ "$V3" -eq 10 ] && [ "$V4" -ge 0 ]; then TOO_NEW=1; fi
 fi
 
-# 4.0.10.0 起系统带 18 Pro 背屏功能，但 18 Pro Max 后续版本新增的创意时间「浮光」等资源
-# 在部分 4.0.10.0 系统上还没有。版本达到 4.0.10.0 时再看系统里有没有浮光的元数据，
-# 有就说明资源齐了，中止安装；没有就继续安装，用模块把它补上。
-FLOAT_LIGHT_ID=315e51f4-611c-4214-b8f0-6300cf17e64e
-HAS_FLOAT_LIGHT=0
-for base in /product/etc /system/etc; do
-    if [ -f "$base/precust_theme/theme/.data/meta/rearscreen/$FLOAT_LIGHT_ID.mrm" ]; then
-        HAS_FLOAT_LIGHT=1
-        break
-    fi
+has_preset() {
+    for base in /product /system; do
+        data="$base/etc/precust_theme/theme/.data"
+        [ -s "$data/meta/rearscreen/$1.mrm" ] &&
+            [ -s "$data/content/rearscreen/$1.mrc" ] &&
+            grep -Fq "$1" "$base/media/rearscreen/template/normal/rearScreen.json" 2>/dev/null && return 0
+    done
+    return 1
+}
+missing=0
+for id in 315e51f4-611c-4214-b8f0-6300cf17e64e 123fb13f-99b2-48d0-bc59-20621fb36cd0 c15afcf5-04ad-4aac-863f-1ecc29c512b1; do
+    has_preset "$id" || missing=$((missing + 1))
 done
 
-if [ "$TOO_NEW" = "1" ] && [ "$HAS_FLOAT_LIGHT" = "1" ]; then
-    abort "! 这台手机的 HyperOS 版本是 $HYPER_VER，已经到 4.0.10.0 或更新，系统里也已经有 18 Pro 的背屏资源（创意时间「浮光」也在）。不用再装附加资源模块——不是你装错了，是这台手机已经用不上了。直接重启就行；以前装过旧版模块的话，顺手卸载再重启一次。"
+if [ "$TOO_NEW" = "1" ] && [ "$missing" = "0" ]; then
+    abort "! 当前系统 $HYPER_VER 已包含浮光、小狍和皮皮，可直接使用系统预设。"
 fi
 if [ "$TOO_NEW" = "1" ]; then
-    ui_print "- HyperOS 版本是 $HYPER_VER，系统还没带 18 Pro Max 的创意时间「浮光」，继续安装补齐"
+    ui_print "- 系统 $HYPER_VER 在浮光、小狍和皮皮中缺少 $missing 套，继续安装完整资源。"
 elif [ -n "$HYPER_NUM" ]; then
     ui_print "- HyperOS 版本低于 4.0.10.0，这个模块用得上"
 else

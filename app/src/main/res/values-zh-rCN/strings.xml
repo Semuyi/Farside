@@ -511,9 +511,11 @@
     <string name="rear_call_buttons_summary">修复系统来电卡片的接听、拒接、挂断和免提按钮，仅在受影响的背屏中心版本生效</string>
     <string name="rear_call_buttons_system">当前版本由系统处理背屏通话按键</string>
     <string name="rear_notice_title">背屏通知中心</string>
-    <string name="rear_notice_summary">解锁后可在快捷面板的「通知」中查看消息、一键清除列表或快捷回复。回复需应用支持</string>
+    <string name="rear_notice_summary">在快捷面板的「通知」中查看消息。锁屏时跟随系统锁屏和背屏通知设置，解锁后可清除或快捷回复。回复需应用支持</string>
     <string name="rear_notice_access">通知使用权</string>
-    <string name="rear_notice_request">允许 Farside 读取通知，仅在本机使用。锁屏时隐藏消息内容</string>
+    <string name="rear_notice_autostart">后台自启动</string>
+    <string name="rear_notice_autostart_summary">允许 Farside 在开机或更新后自动连接通知服务</string>
+    <string name="rear_notice_request">允许 Farside 在本机读取通知。系统隐藏详情时，锁屏仅显示应用名称和时间</string>
     <string name="rear_notice_apps">通知应用</string>
     <string name="rear_notice_all">所有应用，选择后仅显示选中的应用</string>
     <string name="rear_notice_selected">仅显示选中的 %1$d 个应用，清空选择可恢复全部</string>
@@ -664,6 +666,8 @@
     <string name="panel_tab_notices">通知</string>
     <string name="panel_notice_unlock">解锁手机后查看通知</string>
     <string name="panel_notice_load">正在读取通知</string>
+    <string name="panel_notice_disconnected">通知服务尚未连接，请检查 Farside 的后台自启动权限</string>
+    <string name="panel_notice_failed">暂时无法读取通知</string>
     <string name="panel_notice_empty">暂无可查看的通知</string>
     <string name="panel_notice_access">请在 Farside 中开启通知中心并允许通知使用权</string>
     <string name="panel_notice_retry">重新加载</string>

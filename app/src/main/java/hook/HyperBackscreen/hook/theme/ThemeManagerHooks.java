@@ -746,6 +746,7 @@ public final class ThemeManagerHooks {
         int addedCategories = 0;
         for (String path : new String[]{
                 Constants.THEME_REAR_TEMPLATE_NORMAL_DATA_DIR,
+                Constants.THEME_FLOAT_LIGHT_TEMPLATE_DIR,
                 Constants.THEME_REAR_TEMPLATE_NORMAL_PRODUCT_DIR,
                 Constants.THEME_REAR_TEMPLATE_NORMAL_SYSTEM_DIR}) {
             List<?> supplement = readRearPresetSource(repository, path);

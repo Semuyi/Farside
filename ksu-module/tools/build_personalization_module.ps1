@@ -1,7 +1,8 @@
 ﻿param(
     [string]$RomRoot = "",
     [string]$OutputRoot = "",
-    [string]$StageRoot = ""
+    [string]$StageRoot = "",
+    [switch]$Supplement
 )
 
 $ErrorActionPreference = "Stop"
@@ -9,6 +10,13 @@ $moduleId = "mibackscreen_18_personalization"
 $dataRoot = "/data/system/theme_magic/users/0/mibackscreen_18"
 $distRoot = Split-Path -Parent $PSScriptRoot
 $packagingRoot = Join-Path $distRoot "packaging\farside_18_personalization"
+$zipPrefix = "Farside"
+if ($Supplement) {
+    $moduleId = "farside_float_light"
+    $dataRoot = "/data/system/theme_magic/users/0/$moduleId"
+    $packagingRoot = Join-Path $distRoot "packaging\$moduleId"
+    $zipPrefix = "Farside_Presets"
+}
 
 if ([string]::IsNullOrWhiteSpace($RomRoot)) {
     $RomRoot = Join-Path $distRoot "rom_assets"
@@ -17,7 +25,7 @@ if ([string]::IsNullOrWhiteSpace($OutputRoot)) {
     $OutputRoot = Join-Path $distRoot "out"
 }
 if ([string]::IsNullOrWhiteSpace($StageRoot)) {
-    $StageRoot = [System.IO.Path]::GetTempPath()
+    $StageRoot = Join-Path (Split-Path -Parent $distRoot) ".tmp\stage"
 }
 
 $romRootResolved = (Resolve-Path -LiteralPath $RomRoot).Path
@@ -27,7 +35,7 @@ if ($modulePropText -notmatch '(?m)^version=(.+)$') {
     throw "module.prop is missing version"
 }
 $moduleVersion = $Matches[1].Trim()
-$zipPath = Join-Path $OutputRoot "Farside_v${moduleVersion}.zip"
+$zipPath = Join-Path $OutputRoot "${zipPrefix}_v${moduleVersion}.zip"
 $stagePath = Join-Path $StageRoot ("${moduleId}_" + [guid]::NewGuid().ToString("N"))
 $utf8NoBom = [System.Text.UTF8Encoding]::new($false)
 
@@ -167,6 +175,43 @@ function Require-FileOrDirectory {
 }
 
 $normalTemplatePath = Join-Path $romRootResolved "product\media\rearscreen\template\normal\rearScreen.json"
+
+$presetIds = @("315e51f4-611c-4214-b8f0-6300cf17e64e", "123fb13f-99b2-48d0-bc59-20621fb36cd0",
+    "c15afcf5-04ad-4aac-863f-1ecc29c512b1")
+
+function New-SupplementStage {
+    $normal = Get-Content -Raw -Encoding UTF8 -LiteralPath $normalTemplatePath | ConvertFrom-Json
+    $normal.products = @($normal.products | Where-Object type -in @("watch", "cutePet"))
+    $normal.count = $normal.products.Count
+    $moduleItems = foreach ($category in $normal.products) {
+        $category.items = @($category.items | Where-Object resId -in $presetIds)
+        foreach ($item in $category.items) {
+            foreach ($field in @("resLocalPath", "metaPath", "rightPath", "resPreviewPath")) {
+                $path = [string]$item.$field
+                if ($path -notmatch '^/product/etc/precust_theme/theme/\.data/[\w./-]+$' -or $path.Contains("..")) {
+                    throw "Invalid preset resource: $path"
+                }
+                Copy-ThemeResource -AbsolutePath $path
+            }
+            [PSCustomObject]@{ Category = $category.type; Item = $item }
+        }
+        Set-ThemeItemPaths -Category $category
+    }
+    $resources = Join-Path $stagePath "mibackscreen_resources"
+    Write-Json -Path (Join-Path $resources "template\normal\rearScreen.json") -Value $normal
+    $hashes = foreach ($file in Get-ChildItem -LiteralPath $resources -Recurse -File -Force | Sort-Object FullName) {
+        $relative = [IO.Path]::GetRelativePath($resources, $file.FullName).Replace('\', '/')
+        (Get-FileHash -LiteralPath $file.FullName).Hash.ToLowerInvariant() + "  " + $relative
+    }
+    Write-Utf8Lf -Path (Join-Path $stagePath "resources.sha256") -Text ($hashes -join "`n")
+    foreach ($name in @("module.prop", "skip_mount", "customize.sh", "service.sh", "uninstall.sh")) {
+        $source = Join-Path $packagingRoot $name
+        Write-Utf8Lf -Path (Join-Path $stagePath $name) -Text (Get-Content -Raw -Encoding UTF8 -LiteralPath $source)
+    }
+    return $moduleItems
+}
+
+function New-PersonalizationStage {
 $defaultTemplatePath = Join-Path $romRootResolved "product\media\rearscreen\template\default\rearScreen.json"
 $appCardTemplatePath = Join-Path $romRootResolved "product\media\rearscreen\appcard\default\rearScreen.json"
 $appCardResourcePath = Join-Path $romRootResolved "product\media\rearscreen\appcard"
@@ -257,8 +302,6 @@ foreach ($entry in $moduleItems) {
 Set-ThemeItemPaths -Category $defaultCompanion
 $normalSupplement.count = @($normalSupplement.products).Count
 
-New-Item -ItemType Directory -Path $stagePath -Force | Out-Null
-try {
     foreach ($fileName in @(
         "module.prop",
         "skip_mount",
@@ -299,10 +342,6 @@ try {
     foreach ($textFile in $textFiles) {
         Write-Utf8Lf -Path $textFile.FullName -Text (Get-Content -Raw -Encoding UTF8 -LiteralPath $textFile.FullName)
     }
-
-    $metaInfRoot = Join-Path $stagePath "META-INF\com\google\android"
-    Write-Utf8Lf -Path (Join-Path $metaInfRoot "update-binary") -Text $magiskUpdateBinary
-    Write-Utf8Lf -Path (Join-Path $metaInfRoot "updater-script") -Text $magiskUpdaterScript
 
     $templateRoot = Join-Path $stagePath "mibackscreen_resources\media\rearscreen\template"
     Write-Json -Path (Join-Path $templateRoot "normal\rearScreen.json") -Value $normalSupplement
@@ -358,6 +397,20 @@ try {
     }
     # 由构建从 ROM 重新生成，只给校验脚本比对 6 张卡用；运行时不读它（源码目录里不再放这个文件）
     Write-Json -Path (Join-Path $stagePath "appcard_appInfo_patch.json") -Value $appInfoEntries
+    return $moduleItems
+}
+
+New-Item -ItemType Directory -Path $stagePath -Force | Out-Null
+try {
+    $moduleItems = if ($Supplement) { New-SupplementStage } else { New-PersonalizationStage }
+    foreach ($id in $presetIds) {
+        if (@($moduleItems | Where-Object { $_.Item.resId -eq $id }).Count -ne 1) {
+            throw "Expected exactly one bundled preset: $id"
+        }
+    }
+    $metaInfRoot = Join-Path $stagePath "META-INF\com\google\android"
+    Write-Utf8Lf -Path (Join-Path $metaInfRoot "update-binary") -Text $magiskUpdateBinary
+    Write-Utf8Lf -Path (Join-Path $metaInfRoot "updater-script") -Text $magiskUpdaterScript
 
     $topLevelNames = @(Get-ChildItem -LiteralPath $stagePath -Force | ForEach-Object Name)
     if ($topLevelNames -contains "system" -or $topLevelNames -contains "product") {
@@ -376,7 +429,7 @@ try {
         [System.IO.Compression.ZipArchiveMode]::Create)
     try {
         $stageFull = (Resolve-Path -LiteralPath $stagePath).Path.TrimEnd('\') + '\'
-        foreach ($file in Get-ChildItem -LiteralPath $stagePath -Recurse -File) {
+        foreach ($file in Get-ChildItem -LiteralPath $stagePath -Recurse -File -Force) {
             $entryName = $file.FullName.Substring($stageFull.Length).Replace('\', '/')
             $entry = [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
                 $archive,

@@ -8,10 +8,14 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.database.ContentObserver
 import android.graphics.Typeface
 import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.text.TextUtils
 import android.text.format.DateUtils
 import android.util.Log
@@ -26,6 +30,8 @@ import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.view.isEmpty
 import hook.HyperBackscreen.BuildConfig
+import hook.HyperBackscreen.bridge.LockscreenNotices
+import hook.HyperBackscreen.bridge.NoticeVisibility
 import hook.HyperBackscreen.bridge.RearNoticePolicy
 import hook.HyperBackscreen.bridge.RearPanelData
 import hook.HyperBackscreen.common.Constants
@@ -47,13 +53,25 @@ internal class PanelNoticePage(
     private var offset = 0
     private var busy = false
     private var pendingRefresh = false
-    private var pendingRetries = 0
-    private var retryScheduled = false
-    private var loadingShown = false
+    private var readOnly = true
     private var screenOff = false
-    private val retry = Runnable {
-        retryScheduled = false
-        if (open) load()
+    private var observed = false
+    private val timeout = Runnable {
+        if (open && busy) {
+            val refresh = pendingRefresh
+            reset()
+            message(strings.noticeFailed, retry = true)
+            Log.w(Constants.LOG_TAG, "Notice panel: read timed out")
+            if (refresh) load()
+        }
+    }
+    private val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+        override fun onChange(selfChange: Boolean, uri: Uri?) {
+            if (!open) return
+            if (uri?.authority == LockscreenNotices.notifications.authority) {
+                if (readOnly) load()
+            } else reload()
+        }
     }
     private val expanded = mutableSetOf<String>()
     private var visibleRows: List<String>? = null
@@ -67,23 +85,18 @@ internal class PanelNoticePage(
     private var watchingKeyguard = false
     private val keyguardChanged = KeyguardManager.KeyguardLockedStateListener { locked ->
         if (open) {
-            if (locked) conceal() else {
-                screenOff = false
-                load()
-            }
+            if (!locked) screenOff = false
+            reload()
         }
     }
     private val changes = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (!open) return
             when (intent.action) {
-                Intent.ACTION_SCREEN_OFF -> {
-                    screenOff = true
-                    conceal()
-                }
-                Intent.ACTION_USER_PRESENT -> {
-                    screenOff = false
-                    load()
+                Intent.ACTION_SCREEN_OFF, Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT -> {
+                    // 主屏熄灭到 Keyguard 状态更新之间也只允许读取锁屏列表。
+                    screenOff = intent.action == Intent.ACTION_SCREEN_OFF
+                    reload()
                 }
                 RearPanelData.CHANGED -> load()
             }
@@ -100,7 +113,7 @@ internal class PanelNoticePage(
             super.onVisibilityAggregated(isVisible)
             if (!open) return
             if (!isVisible) {
-                conceal()
+                reset()
             } else if (visibleRows == null) {
                 load()
             }
@@ -126,15 +139,18 @@ internal class PanelNoticePage(
             open = true
             screenOff = false
             watchKeyguard(true)
+            observed = runCatching {
+                LockscreenNotices.observe(context.contentResolver, observer)
+            }.isSuccess
             runCatching {
                 context.registerReceiver(changes, IntentFilter(Intent.ACTION_SCREEN_OFF).apply {
+                    addAction(Intent.ACTION_SCREEN_ON)
                     addAction(Intent.ACTION_USER_PRESENT)
                 }, Context.RECEIVER_NOT_EXPORTED)
                 context.registerReceiver(changes, IntentFilter(RearPanelData.CHANGED),
                     Constants.PERMISSION_SYNC_HOST, null, Context.RECEIVER_EXPORTED)
             }
             message(strings.noticeLoad)
-            loadingShown = true
         }
         load()
     }
@@ -154,10 +170,11 @@ internal class PanelNoticePage(
     }
 
     private fun reset() {
+        view.removeCallbacks(timeout)
         generation++
         busy = false
         pendingRefresh = false
-        loadingShown = false
+        readOnly = true
         expanded.clear()
         visibleRows = null
         clearAllId = null
@@ -174,25 +191,23 @@ internal class PanelNoticePage(
         if (!open) return
         open = false
         lastLoad = null
-        pendingRetries = 0
-        retryScheduled = false
-        view.removeCallbacks(retry)
+        runCatching { context.contentResolver.unregisterContentObserver(observer) }
+        observed = false
         watchKeyguard(false)
         runCatching { context.unregisterReceiver(changes) }
         reset()
     }
 
-    private fun conceal() {
+    private fun reload() {
         reset()
-        if (open) message(strings.noticeUnlock, retry = true)
+        if (canRead()) {
+            message(strings.noticeLoad)
+            load()
+        }
     }
 
-    private fun canRead(): Boolean {
-        if (!open || screenOff || !session.isActive || !view.isShown) return false
-        if (RearPanelData.unlocked(context)) return true
-        conceal()
-        return false
-    }
+    private fun canRead() = open && session.isActive && view.isShown
+    private fun isLocked() = screenOff || !RearPanelData.unlocked(context)
 
     private fun load(start: Int = offset, status: String? = null) {
         if (!canRead()) return
@@ -202,32 +217,50 @@ internal class PanelNoticePage(
         }
         busy = true
         val current = ++generation
-        val args = Bundle().apply { putInt("start", start) }
+        val locked = isLocked()
+        if (locked && !readOnly) {
+            reload()
+            return
+        }
+        val args = Bundle().apply {
+            putInt("start", start)
+            putBoolean("locked", locked)
+        }
+        view.postDelayed(timeout, READ_TIMEOUT_MS)
         RearPanelData.request(context, RearPanelData.LIST, args) { result ->
             if (current != generation) return@request
+            view.removeCallbacks(timeout)
             busy = false
             if (!canRead()) return@request
-            val ok = result.getBoolean("ok")
-            if (BuildConfig.DEBUG && lastLoad != ok) Log.d(Constants.LOG_TAG, "Notice panel: loaded=$ok")
-            lastLoad = ok
-            if (!ok) {
-                // 开机后通知监听服务尚未连上或解锁状态未稳定时，先保持加载提示并自动重试。
-                if (result.getBoolean("pending") && pendingRetries < MAX_PENDING_RETRIES) {
-                    pendingRetries++
-                    pendingRefresh = false
-                    if (visibleRows == null && !loadingShown) {
-                        reset()
-                        loadingShown = true
-                        message(strings.noticeLoad)
-                    }
-                    scheduleRetry()
-                    return@request
-                }
-                reset()
-                message(strings.noticeAccess, retry = true)
+            if (locked != isLocked()) {
+                reload()
                 return@request
             }
-            pendingRetries = 0
+            val mode = result.getString("visibility")
+            val ok = result.getBoolean("ok")
+            if (BuildConfig.DEBUG && lastLoad != ok) Log.d(Constants.LOG_TAG,
+                "Notice panel: loaded=$ok locked=$locked pending=${result.getBoolean("pending")}")
+            lastLoad = ok
+            if (!ok) {
+                // 连接回调可能早于这次查询返回，保留已经到达的刷新请求。
+                val refresh = pendingRefresh
+                reset()
+                message(when {
+                    mode == NoticeVisibility.HIDDEN.name -> strings.noticeUnlock
+                    result.getBoolean("accessRequired") -> strings.noticeAccess
+                    result.getBoolean("pending") -> strings.noticeDisconnected
+                    else -> strings.noticeFailed
+                }, retry = true)
+                if (refresh) load()
+                return@request
+            }
+            if (locked != result.getBoolean("locked") || locked && (!observed ||
+                    mode != LockscreenNotices.visibility(context.contentResolver).name)) {
+                reset()
+                message(strings.noticeUnlock, retry = true)
+                return@request
+            }
+            readOnly = locked
             runCatching { render(result, status) }.onFailure {
                 reset()
                 message(strings.noticeChanged, retry = true)
@@ -239,14 +272,12 @@ internal class PanelNoticePage(
         }
     }
 
-    private fun scheduleRetry() {
-        if (retryScheduled) return
-        retryScheduled = true
-        view.postDelayed(retry, PENDING_RETRY_MS)
-    }
-
     private fun act(command: String, id: String, text: String? = null) {
         if (busy || !canRead()) return
+        if (readOnly || isLocked()) {
+            reload()
+            return
+        }
         busy = true
         val current = ++generation
         val args = Bundle().apply {
@@ -283,7 +314,7 @@ internal class PanelNoticePage(
         val batch = page.getString("clearAllId")
         val identifiers = rows.map { requireNotNull(it.getString("id")) }
         // 系统排名通知也会触发刷新。保留当前按钮与滚动位置，避免打断用户的点击。
-        if (status == null && total == previousTotal && start == offset &&
+        if (!readOnly && status == null && total == previousTotal && start == offset &&
             identifiers == visibleRows && batch == clearAllId) return
         if (BuildConfig.DEBUG && previousTotal > 0 && total == 0) Log.d(Constants.LOG_TAG, "Notice panel: empty=true")
         previousTotal = total
@@ -298,9 +329,11 @@ internal class PanelNoticePage(
             phrase = null
         }
         expanded.retainAll(identifiers.toSet())
-        if (status != null) message(status)
+        if (!readOnly && status != null) message(status)
         if (rows.isEmpty()) {
             message(strings.noticeEmpty, retry = true)
+        } else if (readOnly) {
+            content.addView(label(strings.noticeCount(total), palette.summary), space(0))
         } else if (batch != null) {
             content.addView(row().apply {
                 addView(label(strings.noticeCount(total), palette.summary),
@@ -365,6 +398,7 @@ internal class PanelNoticePage(
                 expand()
             }
         }
+        if (readOnly) return card
         val options = RearNoticePolicy.replyOptions(item.getStringArrayList("choices").orEmpty(),
             item.getBoolean("free"), strings.replies)
         val controls = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
@@ -453,7 +487,6 @@ internal class PanelNoticePage(
     }
 
     private companion object {
-        const val PENDING_RETRY_MS = 500L
-        const val MAX_PENDING_RETRIES = 20
+        const val READ_TIMEOUT_MS = 2_000L
     }
 }

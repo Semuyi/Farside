@@ -170,7 +170,7 @@ final class PrefRegistry {
         specs.add(toggle(Constants.KEY_AUTO_CAST_ENABLED, PrefsBridge.DEFAULT_AUTO_CAST_ENABLED).observed());
         specs.add(toggle(Constants.KEY_AUTO_CAST_ONLY_CHARGING,
                 PrefsBridge.DEFAULT_AUTO_CAST_ONLY_CHARGING).observed());
-        specs.add(packages(Constants.KEY_AUTO_CAST_PACKAGES, PrefsBridge.DEFAULT_AUTO_CAST_PACKAGES));
+        specs.add(packages(Constants.KEY_AUTO_CAST_PACKAGES, PrefsBridge.DEFAULT_AUTO_CAST_PACKAGES).privateValue());
         specs.add(toggle(Constants.KEY_REAR_AVOID_CAMERA, PrefsBridge.DEFAULT_REAR_AVOID_CAMERA));
         specs.add(localToggle(Constants.KEY_CHECK_UPDATES, PrefsBridge.DEFAULT_CHECK_UPDATES));
         specs.add(localToggle(Constants.KEY_FLOATING_NAV_BAR, PrefsBridge.DEFAULT_FLOATING_NAV_BAR));

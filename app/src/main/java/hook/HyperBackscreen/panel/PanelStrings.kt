@@ -76,6 +76,9 @@ internal class PanelStrings(context: Context, allowModuleResources: Boolean) {
     val tabNotices = get(R.string.panel_tab_notices, "通知", "Alerts")
     val noticeUnlock = get(R.string.panel_notice_unlock, "解锁手机后查看通知", "Unlock your phone to view notifications")
     val noticeLoad = get(R.string.panel_notice_load, "正在读取通知", "Loading notifications")
+    val noticeDisconnected = get(R.string.panel_notice_disconnected, "通知服务尚未连接，请检查 Farside 的后台自启动权限",
+        "Notification service disconnected. Check background autostart for Farside.")
+    val noticeFailed = get(R.string.panel_notice_failed, "暂时无法读取通知", "Unable to load notifications")
     val noticeEmpty = get(R.string.panel_notice_empty, "暂无可查看的通知", "No notifications to show")
     val noticeAccess = get(R.string.panel_notice_access, "请在 Farside 中开启通知中心并允许通知使用权",
         "Enable the notification center and grant access in Farside")

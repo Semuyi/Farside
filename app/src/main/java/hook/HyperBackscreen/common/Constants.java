@@ -348,6 +348,7 @@ public final class Constants {
             "notifyTaskRemoved",
             "notifyTaskDisplayChanged",
             "notifyTaskMovedToFront",
+            "notifyTaskFocusChanged",
     };
     // 窗口布局（AOSP）：DisplayPolicy.layoutWindowLw(WindowState, WindowState, DisplayFrames) 用 WindowState.mAttrs
     // 调 WindowLayout.computeFrames 算窗口位置；MIUI 在其中按 WindowLayoutStubImpl.getLayoutInDisplayCutoutMode
@@ -572,6 +573,8 @@ public final class Constants {
             "/system/media/rearscreen/template/normal";
     public static final String THEME_REAR_TEMPLATE_NORMAL_DATA_DIR =
             THEME_MAGIC_MIBACKSCREEN_RESOURCE_DIR + "/template/normal";
+    public static final String THEME_FLOAT_LIGHT_TEMPLATE_DIR =
+            THEME_MAGIC_USER_ROOT + "/farside_float_light/template/normal";
     public static final String THEME_REAR_CMF_FALLBACK = "BK";
 
     // 背屏长按切换只保存 user_select，不会更新系统设置页读取的 theme_rear_widget。

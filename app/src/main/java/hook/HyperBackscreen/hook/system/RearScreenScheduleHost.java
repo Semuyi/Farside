@@ -161,6 +161,7 @@ final class RearScreenScheduleHost {
     /** 只在状态翻转时打一条，避免每次评估都刷日志。 */
     private static void logTransition(@NonNull XposedModule module, boolean active) {
         lastWindowActive = active;
+        AutoCastHost.signal(true);
         failedActionAttempts = 0;
         module.log(Log.INFO, TAG, active
                 ? "Rear screen schedule: entering off window"

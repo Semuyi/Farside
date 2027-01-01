@@ -8,171 +8,115 @@ import android.os.SystemClock;
 import android.util.Log;
 
 import androidx.annotation.NonNull;
-import androidx.annotation.Nullable;
 
 import java.util.List;
-import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 
 import hook.HyperBackscreen.bridge.PrefsBridge;
 import hook.HyperBackscreen.common.AutoCastPolicy;
 import hook.HyperBackscreen.common.Constants;
 import hook.HyperBackscreen.common.PackageListCodec;
 import hook.HyperBackscreen.common.RearCastPolicy;
+import hook.HyperBackscreen.common.RearCastPolicy.TaskEntry;
 import hook.HyperBackscreen.hook.ModuleMain;
 
-/**
- * 自动投放到背屏：名单里的应用在主屏前台连续停留 2 秒后，直接调用 {@link RearCastHost} 的投放逻辑。
- *
- * <p>跑在 {@link RearCastHost} 的 HandlerThread 上，每 2 秒看一次主屏最上层的全屏应用任务：
- * 只认名单里的包；背屏上已经有别的应用时不投；同一应用投放后（或从背屏离开后）30 秒内不重复投。
- * 不自动拉回 —— 拉回仍由用户从背屏面板或磁贴触发。
- *
- * <p>所有状态只在这条线程上读写，不需要加锁。整个流程包在 try/catch 里，任何一步失败只让本轮跳过。
- */
+/** 系统回调只发出信号。任务查询、停留计时和移动均在投放线程进行。 */
 final class AutoCastHost {
-    private static final String TAG = Constants.LOG_TAG;
-    private static final String LABEL = "Auto cast";
-
-    private static volatile boolean started;
+    private static final AutoCastPolicy.State state = new AutoCastPolicy.State();
+    private static final AtomicLong generation = new AtomicLong();
+    private static final AtomicBoolean pending = new AtomicBoolean();
+    private static final Runnable deadline = AutoCastHost::check;
+    private static volatile Handler handler;
     private static ModuleMain module;
     private static Context context;
-    private static Handler handler;
+    private static TaskEntry cast;
+    private static int castUser;
+    private static long sequence;
+    private static int user;
 
-    /** 当前正在计时的候选包；null 表示没有。 */
-    @Nullable
-    private static String candidatePackage;
-    private static long candidateSinceMs;
-    /** 最近一次投放尝试（成功或失败）的包与时间，用来冷却。 */
-    @Nullable
-    private static String lastAttemptPackage;
-    private static long lastAttemptMs;
-    /** 最近一次自动投出去的任务；任务离开背屏时从那一刻重新算冷却。 */
-    private static int lastCastTaskId = -1;
-    /** 同一个候选的跳过提示只打一次，避免每 2 秒刷日志。 */
-    private static boolean skipLogged;
+    private AutoCastHost() {}
 
-    private AutoCastHost() {
+    static void start(@NonNull ModuleMain owner, @NonNull Context system, @NonNull Handler thread) {
+        module = owner;
+        context = system;
+        handler = thread;
+        module.log(Log.INFO, Constants.LOG_TAG, "Auto cast: listening for task changes");
+        signal(true);
     }
 
-    static void start(@NonNull ModuleMain m, @NonNull Context c, @NonNull Handler h) {
-        if (started) return;
-        started = true;
-        module = m;
-        context = c;
-        handler = h;
-        module.log(Log.INFO, TAG, LABEL + ": started");
-        h.post(AutoCastHost::tick);
+    static void onTaskChanged(String name) {
+        signal("notifyTaskMovedToFront".equals(name) || "notifyTaskFocusChanged".equals(name));
     }
 
-    private static void tick() {
+    static void signal(boolean interrupt) {
+        Handler thread = handler;
+        if (thread == null) return;
+        if (interrupt) generation.incrementAndGet();
+        if (pending.compareAndSet(false, true)) {
+            thread.post(() -> {
+                pending.set(false);
+                check();
+            });
+        }
+    }
+
+    private static void check() {
+        handler.removeCallbacks(deadline);
         try {
             evaluate();
         } catch (Throwable error) {
-            module.log(Log.WARN, TAG, LABEL + ": tick failed", error);
-        } finally {
-            handler.postDelayed(AutoCastHost::tick, AutoCastPolicy.TICK_MS);
+            state.interrupt();
+            module.log(Log.WARN, Constants.LOG_TAG, "Auto cast: check failed " + error.getClass().getSimpleName());
         }
     }
 
-    private static void evaluate() {
-        long now = SystemClock.elapsedRealtime();
-        // 自动投出去的任务离开背屏（被拉回主屏或被关掉）：从离开这一刻开始冷却，
-        // 否则用户刚把应用拉回主屏，下一次轮询就又被投回去。
-        if (lastCastTaskId >= 0) {
-            try {
-                List<RearCastPolicy.TaskEntry> rear =
-                        SystemApi.readRootTasks(Constants.SYSTEM_SECONDARY_DISPLAY_ID);
-                if (RearCastPolicy.findTask(rear, lastCastTaskId) == null) {
-                    lastAttemptMs = now;
-                    module.log(Log.INFO, TAG, LABEL + ": task #" + lastCastTaskId + " left rear, cooldown started");
-                    lastCastTaskId = -1;
-                }
-            } catch (Throwable ignored) {
-                // 读不到背屏任务就下次再看
-            }
+    private static void evaluate() throws SystemApi.TaskApiException {
+        sequence = generation.get();
+        if (cast != null) {
+            List<TaskEntry> rear = SystemApi.readRootTasks(Constants.SYSTEM_SECONDARY_DISPLAY_ID);
+            if (RearCastPolicy.containsTask(rear, cast.rootTaskId)) return;
+            state.recordSuccessOrDeparture(cast, castUser, SystemClock.elapsedRealtime());
+            cast = null;
         }
-        if (!PrefsBridge.shouldAutoCast(module)) {
-            resetCandidate();
+        if (!PrefsBridge.shouldAutoCast(module) || SystemApi.resolveTaskApi() != null) {
+            state.interrupt();
             return;
         }
-        PowerManager powerManager = context.getSystemService(PowerManager.class);
-        if (powerManager == null || !powerManager.isInteractive()) {
-            resetCandidate();
+        user = SystemApi.currentUserId();
+        TaskEntry top = RearCastPolicy.pickMainToRear(SystemApi.readRootTasks(Constants.SYSTEM_MAIN_DISPLAY_ID));
+        if (top == null || !eligible(top) || RearCastPolicy.pickRearToMain(
+                SystemApi.readRootTasks(Constants.SYSTEM_SECONDARY_DISPLAY_ID)) != null) {
+            state.interrupt();
             return;
         }
-        if (SystemApi.resolveTaskApi() != null) {
-            resetCandidate();
+        long delay = state.remaining(top, user, sequence, SystemClock.elapsedRealtime());
+        if (delay > 0) {
+            handler.postDelayed(deadline, delay);
             return;
         }
-        List<RearCastPolicy.TaskEntry> main;
-        try {
-            main = SystemApi.readRootTasks(Constants.SYSTEM_MAIN_DISPLAY_ID);
-        } catch (Throwable error) {
-            resetCandidate();
-            return;
-        }
-        RearCastPolicy.TaskEntry top = RearCastPolicy.pickMainToRear(main);
-        String pkg = top == null ? null : top.packageName;
-        Set<String> packages = PackageListCodec.parse(PrefsBridge.readAutoCastPackages(module));
-        boolean chargingOnly = PrefsBridge.shouldAutoCastOnlyWhenCharging(module);
-        if (!AutoCastPolicy.isCandidate(pkg, packages, chargingOnly, isCharging())) {
-            resetCandidate();
-            return;
-        }
-        if (!pkg.equals(candidatePackage)) {
-            candidatePackage = pkg;
-            candidateSinceMs = now;
-            skipLogged = false;
-            module.log(Log.INFO, TAG, LABEL + ": foreground " + pkg + " on main, waiting "
-                    + AutoCastPolicy.DWELL_MS + " ms");
-            return;
-        }
-        if (!AutoCastPolicy.dwellReached(candidateSinceMs, now)) return;
-        if (AutoCastPolicy.inCooldown(pkg, lastAttemptPackage, lastAttemptMs, now)) {
-            logSkipOnce("skip " + pkg + ", cooling down");
-            return;
-        }
-        try {
-            List<RearCastPolicy.TaskEntry> rear =
-                    SystemApi.readRootTasks(Constants.SYSTEM_SECONDARY_DISPLAY_ID);
-            if (RearCastPolicy.pickRearToMain(rear) != null) {
-                logSkipOnce("skip " + pkg + ", rear has another app");
-                return;
-            }
-        } catch (Throwable error) {
-            logSkipOnce("skip " + pkg + ", rear tasks unavailable");
-            return;
-        }
-        RearCastHost.Reply reply = RearCastHost.execute(module, context, RearCastPolicy.Op.TO_REAR);
-        lastAttemptPackage = pkg;
-        lastAttemptMs = SystemClock.elapsedRealtime();
+        state.interrupt();
+        RearCastHost.Reply reply = RearCastHost.execute(module, context, RearCastPolicy.Op.TO_REAR, top);
         if (reply.code == Constants.REAR_CAST_RESULT_MOVED_TO_REAR) {
-            lastCastTaskId = top.rootTaskId;
-            module.log(Log.INFO, TAG, LABEL + ": moved " + pkg + " (#" + top.rootTaskId + ") to rear");
+            cast = top;
+            castUser = user;
+            state.recordSuccessOrDeparture(top, user, SystemClock.elapsedRealtime());
+            module.log(Log.INFO, Constants.LOG_TAG, "Auto cast: moved task #" + top.rootTaskId);
         } else {
-            module.log(Log.WARN, TAG, LABEL + ": cast " + pkg + " failed, code=" + reply.code);
+            module.log(Log.DEBUG, Constants.LOG_TAG, "Auto cast: skipped, code=" + reply.code);
         }
-        resetCandidate();
     }
 
-    private static void resetCandidate() {
-        candidatePackage = null;
-        candidateSinceMs = 0L;
-        skipLogged = false;
-    }
-
-    private static void logSkipOnce(String detail) {
-        if (skipLogged) return;
-        skipLogged = true;
-        module.log(Log.INFO, TAG, LABEL + ": " + detail);
-    }
-
-    private static boolean isCharging() {
-        try {
-            BatteryManager battery = context.getSystemService(BatteryManager.class);
-            return battery != null && battery.isCharging();
-        } catch (Throwable ignored) {
-            return false;
-        }
+    static boolean eligible(TaskEntry top) {
+        if (user < 0 || user != SystemApi.currentUserId() || !PrefsBridge.shouldAutoCast(module)
+                || PrefsBridge.isRearScreenScheduleActiveNow(module)
+                || RearCastHost.isDeviceLocked(module, context)) return false;
+        PowerManager power = context.getSystemService(PowerManager.class);
+        if (power == null || !power.isInteractive()) return false;
+        boolean chargingOnly = PrefsBridge.shouldAutoCastOnlyWhenCharging(module);
+        BatteryManager battery = chargingOnly ? context.getSystemService(BatteryManager.class) : null;
+        return AutoCastPolicy.isCandidate(top.packageName, PackageListCodec.parse(
+                PrefsBridge.readAutoCastPackages(module)), chargingOnly, battery != null && battery.isCharging())
+                && sequence == generation.get();
     }
 }

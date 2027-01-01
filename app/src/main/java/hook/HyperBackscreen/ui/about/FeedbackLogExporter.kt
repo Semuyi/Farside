@@ -396,7 +396,7 @@ internal object FeedbackLogExporter {
     private fun collectLsposedLog(): String = runRootCommand(
         "files=\$(ls -tr /data/adb/lspd/log/modules_*.log 2>/dev/null | tail -n 5); " +
             "for f in \$files; do grep -E 'hook\\.HyperBackscreen,(Farside|MiBackscreen)' \"\$f\"; done " +
-            "| tail -c $MAX_LSPOSED_OUTPUT_BYTES",
+            "| grep -Ev 'Auto cast:|Rear cast: .*#' | tail -c $MAX_LSPOSED_OUTPUT_BYTES",
         MAX_LSPOSED_OUTPUT_BYTES,
     )
 
@@ -416,7 +416,7 @@ internal object FeedbackLogExporter {
         // MiBackscreen 匹配升级前写下的日志，包括旧版附加模块的 MiBackscreenKsu tag。
         "logcat -b all -d -v threadtime -t 20000 2>/dev/null " +
             "| grep -Eai 'Farside|MiBackscreen|subscreencenter|SubScreen|MainPanel|PersistenceManager|RearScreen|rear_screen|theme_rear_widget|theme_magic|MAML|\\.mrc|AndroidRuntime|personalassistant|Personal assistant|BackScreenStore|appcard|AI_GENERATED_APP|rearScreenAiApp|AIWallpaper|AI wallpaper|AI合照|合照|保护壳|phonecase|DIY|diy|native/page/v3|request_flag|Theme request diagnostic|Peeko|Lumi|自定义形象|mibackscreen_18_personalization|SuperLyric|Lyric|SubscriberLink|CentralReceiver|RegistrationDispatcher|PlayerEventDispatcher' " +
-            "| tail -c $MAX_LOGCAT_OUTPUT_BYTES",
+            "| grep -Ev 'Auto cast:|Rear cast: .*#' | tail -c $MAX_LOGCAT_OUTPUT_BYTES",
         MAX_LOGCAT_OUTPUT_BYTES,
     )
 

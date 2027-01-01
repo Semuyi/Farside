@@ -21,6 +21,7 @@ import java.lang.reflect.Method;
 import java.util.List;
 
 import hook.HyperBackscreen.bridge.PrefsBridge;
+import hook.HyperBackscreen.common.AutoCastPolicy;
 import hook.HyperBackscreen.common.Constants;
 import hook.HyperBackscreen.common.RearCastPolicy;
 import hook.HyperBackscreen.common.RearCastPolicy.Op;
@@ -292,6 +293,12 @@ public final class RearCastHost {
 
     @NonNull
     static Reply execute(@NonNull ModuleMain module, @NonNull Context context, @NonNull Op op) {
+        return execute(module, context, op, null);
+    }
+
+    @NonNull
+    static Reply execute(@NonNull ModuleMain module, @NonNull Context context, @NonNull Op op,
+                         @Nullable TaskEntry expected) {
         String missing = SystemApi.resolveTaskApi();
         if (missing != null) {
             module.log(Log.WARN, TAG, LOG_LABEL + ": " + missing);
@@ -325,14 +332,21 @@ public final class RearCastHost {
             if (isDeviceLocked(module, context)) return Reply.of(Constants.REAR_CAST_RESULT_LOCKED);
             TaskEntry mainTarget = RearCastPolicy.pickMainToRear(SystemApi.readRootTasks(Constants.SYSTEM_MAIN_DISPLAY_ID));
             if (mainTarget == null) return Reply.of(Constants.REAR_CAST_RESULT_NO_APP_ON_MAIN);
+            if (expected != null && (rearTarget != null
+                    || !AutoCastPolicy.sameTask(expected, mainTarget)
+                    || !AutoCastHost.eligible(mainTarget))) {
+                return Reply.of(Constants.REAR_CAST_RESULT_NO_APP_ON_MAIN);
+            }
             // 先调背屏密度再移任务：应用到背屏时已是新密度，只经历一次配置变化。移动失败就撤回。
             notifyCast(module, mainTarget.rootTaskId, true);
             Reply result = move(module, mainTarget, Constants.SYSTEM_SECONDARY_DISPLAY_ID,
                     Constants.REAR_CAST_RESULT_MOVED_TO_REAR);
             if (result.code == Constants.REAR_CAST_RESULT_MOVED_TO_REAR) {
                 // 背屏可能正熄着：移过去之后点亮，让用户立刻看到。失败只记日志，不影响结果。
-                RearScreenScheduleHost.requestRearWake(module, "FarsideRearCast", LOG_LABEL);
-                if (RearCastPolicy.shouldSleepMainAfterCast(
+                boolean wakeRequested = !PrefsBridge.isRearScreenScheduleActiveNow(module)
+                        && RearScreenScheduleHost.requestRearWake(module, "FarsideRearCast", LOG_LABEL);
+                if (wakeRequested && !PrefsBridge.isRearScreenScheduleActiveNow(module)
+                        && RearCastPolicy.shouldSleepMainAfterCast(
                         PrefsBridge.shouldSleepMainAfterCast(module), result.code)) {
                     sleepMainDisplay(module, context);
                 }
@@ -380,7 +394,7 @@ public final class RearCastHost {
     }
 
     /** 设备是否处于需要凭据解锁的锁定状态；查询失败时按已锁定处理（宁可不投放）。 */
-    private static boolean isDeviceLocked(@NonNull ModuleMain module, @NonNull Context context) {
+    static boolean isDeviceLocked(@NonNull ModuleMain module, @NonNull Context context) {
         try {
             KeyguardManager keyguard = context.getSystemService(KeyguardManager.class);
             return keyguard == null || keyguard.isDeviceLocked();
@@ -395,14 +409,14 @@ public final class RearCastHost {
         try {
             SystemApi.moveRootTask(target.rootTaskId, displayId);
         } catch (Throwable error) {
-            module.log(Log.WARN, TAG, LOG_LABEL + ": move " + target + " to display " + displayId
-                    + " rejected", error);
+            module.log(Log.WARN, TAG, LOG_LABEL + ": move #" + target.rootTaskId + " to display " + displayId
+                    + " rejected " + error.getClass().getSimpleName());
             return new Reply(Constants.REAR_CAST_RESULT_MOVE_FAILED, target.packageName, null);
         }
         // 方法本身不返回结果：再读一次目标屏，确认任务确实过去了。
         try {
             if (!RearCastPolicy.containsTask(SystemApi.readRootTasks(displayId), target.rootTaskId)) {
-                module.log(Log.WARN, TAG, LOG_LABEL + ": " + target + " not found on display "
+                module.log(Log.WARN, TAG, LOG_LABEL + ": #" + target.rootTaskId + " not found on display "
                         + displayId + " after move");
                 return new Reply(Constants.REAR_CAST_RESULT_MOVE_FAILED, target.packageName, null);
             }
@@ -410,7 +424,7 @@ public final class RearCastHost {
             // 读不到不代表没移成功；以 move 未抛异常为准。
             module.log(Log.DEBUG, TAG, LOG_LABEL + ": verify after move skipped: " + error);
         }
-        module.log(Log.INFO, TAG, LOG_LABEL + ": moved " + target + " to display " + displayId);
+        module.log(Log.INFO, TAG, LOG_LABEL + ": moved #" + target.rootTaskId + " to display " + displayId);
         return new Reply(successCode, target.packageName, null);
     }
 }

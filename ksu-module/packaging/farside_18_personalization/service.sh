@@ -34,10 +34,14 @@ EXIT_BUSY=3
 . "$MODDIR/appinfo_txn.sh" || exit 1
 . "$MODDIR/appinfo_utils.sh" || exit 1
 
+check_running() {
+    [ -f "$MODDIR/service.sh" ] && [ ! -e "$MODDIR/remove" ] &&
+        [ ! -e "$MODDIR/disable" ] && [ ! -e "$MODDIR/.uninstalling" ] || exit 0
+}
+
 logi() {
     log -p i -t "$TAG" "$*"
-    mkdir -p "$STATE_ROOT" 2>/dev/null
-    chmod 0700 "$STATE_ROOT" 2>/dev/null
+    [ -d "$STATE_ROOT" ] || return 0
     printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*" >> "$RUNLOG" 2>/dev/null
     chmod 0600 "$RUNLOG" 2>/dev/null
 }
@@ -66,6 +70,7 @@ kill_host() {
 wait_for_boot() {
     wait_count=0
     while [ "$wait_count" -lt 90 ]; do
+        check_running
         [ "$(getprop sys.boot_completed)" = "1" ] && return 0
         wait_count=$((wait_count + 1))
         sleep 2
@@ -454,6 +459,10 @@ cleanup_mount_state() {
 }
 
 wait_for_boot || logi "boot completion wait timed out"
+# 与卸载共用模块文件上的锁，覆盖创建状态目录到退出清理的整个过程。
+exec 9<"$MODDIR/service.sh" || exit 1
+flock -n 0 <&9 || exit "$EXIT_BUSY"
+check_running
 mkdir -p "$STATE_ROOT" || exit 1
 chmod 0700 "$STATE_ROOT" 2>/dev/null
 if ! acquire_service_lock; then
@@ -492,6 +501,7 @@ fi
 # 下一轮再试；反过来杀掉背屏中心会（a）让用户看到宿主反复重启，（b）进程
 # 重启期间目录/context 不稳定，反而把可恢复的 rc=2 变成 rc=1。
 # ---------------------------------------------------------------------------
+check_running
 if appinfo_lock "$APPINFO_LOCK_DIR" 30 >/dev/null; then
     HOLD_APPINFO_LOCK=1
 else
@@ -513,6 +523,7 @@ appcard_round=1
 appcard_max_rounds=12
 appcard_conflicts=0
 while [ "$appcard_round" -le "$appcard_max_rounds" ]; do
+    check_running
     sync_appcard_index
     sync_rc=$?
 
@@ -536,6 +547,7 @@ while [ "$appcard_round" -le "$appcard_max_rounds" ]; do
     sleep 2
 done
 
+check_running
 if [ "$appcard_settled" != "1" ]; then
     logi "app card sync did not converge after $((appcard_round - 1)) rounds"
     exit 1
@@ -580,7 +592,13 @@ guard_interval=45
 SYNC_CHANGED=0
 
 while [ "$guard_round" -le "$guard_max_rounds" ]; do
-    sleep "$guard_interval"
+    seconds_left=$guard_interval
+    while [ "$seconds_left" -gt 0 ]; do
+        check_running
+        sleep 3
+        seconds_left=$((seconds_left - 3))
+    done
+    check_running
     if appcard_index_ready; then
         guard_round=$((guard_round + 1))
         continue
@@ -589,6 +607,7 @@ while [ "$guard_round" -le "$guard_max_rounds" ]; do
     logi "app card guard: index drifted (round=$guard_round), re-syncing"
     guard_inner=1
     while [ "$guard_inner" -le 4 ]; do
+        check_running
         sync_appcard_index
         guard_rc=$?
         if [ "$guard_rc" = "0" ]; then
@@ -604,6 +623,7 @@ while [ "$guard_round" -le "$guard_max_rounds" ]; do
     guard_round=$((guard_round + 1))
 done
 
+check_running
 if [ "$SYNC_CHANGED" = "1" ]; then
     kill_host com.xiaomi.subscreencenter
     logi "app card guard: host restarted to reload index"

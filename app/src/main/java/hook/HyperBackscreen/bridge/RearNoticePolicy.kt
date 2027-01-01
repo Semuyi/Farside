@@ -64,9 +64,35 @@ internal data class NoticeKind(
         !suspended && !dedicated && (allowed.isEmpty() || app in allowed)
 }
 
+internal enum class NoticeVisibility { HIDDEN, SUMMARY, DETAIL }
+
+/** 合并多个页面与信息环在同一时间段内的连接请求。 */
+internal class NoticeReconnect(private val intervalMs: Long = 5_000L) {
+    private var lastAttempt: Long? = null
+
+    @Synchronized fun request(now: Long): Boolean {
+        val last = lastAttempt
+        if (last != null && now - last < intervalMs) return false
+        lastAttempt = now
+        return true
+    }
+
+    @Synchronized fun connected() { lastAttempt = null }
+}
+
 internal object RearNoticePolicy {
     const val PAGE = 16
     const val MAX_REPLY = 80
+
+    fun lockscreen(show: Boolean, rear: Boolean, allowPrivate: Boolean, detail: Boolean,
+                   requireFace: Boolean): NoticeVisibility = when {
+        !show || !rear -> NoticeVisibility.HIDDEN
+        !allowPrivate || !detail || requireFace -> NoticeVisibility.SUMMARY
+        else -> NoticeVisibility.DETAIL
+    }
+
+    fun includeLocked(app: String, allowed: Set<String>, currentUser: Boolean, focus: Boolean) =
+        currentUser && !focus && app.isNotBlank() && (allowed.isEmpty() || app in allowed)
 
     fun pageStart(offset: Int, size: Int): Int {
         val last = (size.coerceAtLeast(1) - 1) / PAGE

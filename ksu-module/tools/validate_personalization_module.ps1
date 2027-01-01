@@ -1,7 +1,8 @@
 ﻿param(
     [Parameter(Mandatory = $true)]
     [string]$ZipPath,
-    [string]$RomRoot = ""
+    [string]$RomRoot = "",
+    [switch]$Supplement
 )
 
 $ErrorActionPreference = "Stop"
@@ -117,6 +118,91 @@ function Convert-DataPathToEntry {
     throw "Unsupported data path: $Path"
 }
 
+$requiredPresets = @{
+    "315e51f4-611c-4214-b8f0-6300cf17e64e" = "浮光"
+    "123fb13f-99b2-48d0-bc59-20621fb36cd0" = "小狍"
+    "c15afcf5-04ad-4aac-863f-1ecc29c512b1" = "皮皮"
+}
+
+function Assert-Presets($normal, $root) {
+    foreach ($id in $requiredPresets.Keys) {
+        $match = @($normal.products.items | Where-Object resId -eq $id)
+        if ($match.Count -ne 1 -or $match[0].resName -ne $requiredPresets[$id]) { throw "Preset: $id" }
+        foreach ($field in @("resLocalPath", "metaPath", "rightPath", "resPreviewPath")) {
+            $path = [string]$match[0].$field
+            if (!$path.StartsWith("$root/") -or !$archive.GetEntry("mibackscreen_resources/" + $path.Substring($root.Length + 1))) {
+                throw "Missing bundled resource: $id $field"
+            }
+        }
+    }
+}
+
+function Test-SupplementArchive {
+    if (!$romResolved) { throw "Supplement validation requires -RomRoot" }
+    $scripts = @("module.prop", "skip_mount", "customize.sh", "service.sh", "uninstall.sh")
+    $textNames = $scripts + @("META-INF/com/google/android/update-binary",
+        "META-INF/com/google/android/updater-script", "resources.sha256")
+    $prefix = "mibackscreen_resources/"
+    $template = "template/normal/rearScreen.json"
+    foreach ($name in $textNames + @("$prefix$template")) {
+        Assert-NoBomNoCr $archive $name
+        if ($name.EndsWith(".sh") -or $name.EndsWith("update-binary")) {
+            if (($archive.GetEntry($name).ExternalAttributes -shr 16) -ne 493) { throw "Mode: $name" }
+        }
+        if ($name -in $scripts) {
+            $source = Join-Path $distRoot "packaging/farside_float_light/$name"
+            $expected = (Get-Content -LiteralPath $source -Raw -Encoding UTF8).Replace("`r", "").TrimEnd()
+            if ((Read-ZipText $archive $name).TrimEnd() -cne $expected) { throw "Source mismatch: $name" }
+        }
+    }
+    $romTemplate = Join-Path $romResolved "product/media/rearscreen/$template"
+    $romJson = Get-Content -LiteralPath $romTemplate -Raw -Encoding UTF8 | ConvertFrom-Json
+    $romJson.products = @($romJson.products | Where-Object type -in @("watch","cutePet"))
+    $romJson.count = 2
+    foreach ($category in $romJson.products) {
+        $category.items = @($category.items | Where-Object resId -in $requiredPresets.Keys)
+    }
+    $floatLight = @($romJson.products.items | Where-Object resType -eq "cmf")
+    if (@($romJson.products.items).Count -ne 3 -or $floatLight.Count -ne 1 -or $floatLight[0].cmfInfo.Count -ne 5) {
+        throw "Unexpected preset count or color count"
+    }
+    $resources = @{}
+    foreach ($item in $romJson.products.items) {
+        foreach ($field in @("resLocalPath", "metaPath", "rightPath", "resPreviewPath")) {
+            $path = [string]$item.$field
+            $file = Get-Item -LiteralPath (Join-Path $romResolved $path.TrimStart('/'))
+            $files = @($file)
+            if ($field -eq "resPreviewPath") {
+                $files = @(Get-ChildItem -LiteralPath $file.DirectoryName -File)
+                foreach ($flag in $item.cmfInfo.cmfFlag) {
+                    if ("preview_rearscreen_${flag}_0.png" -cnotin $files.Name) { throw "Missing preview $flag" }
+                }
+            }
+            foreach ($asset in $files) {
+                $key = [IO.Path]::GetRelativePath((Join-Path $romResolved "product/etc"), $asset.FullName).Replace('\','/')
+                $resources[$key] = (Get-FileHash -LiteralPath $asset.FullName).Hash
+            }
+            $item.$field = $path.Replace("/product/etc/", "/data/system/theme_magic/users/0/farside_float_light/")
+        }
+    }
+    $actual = Read-ZipText $archive "$prefix$template" | ConvertFrom-Json
+    Assert-Presets $actual "/data/system/theme_magic/users/0/farside_float_light"
+    if (($actual | ConvertTo-Json -Depth 100) -cne ($romJson | ConvertTo-Json -Depth 100)) {
+        throw "Supplement template mismatch"
+    }
+    $resources[$template] = $null
+    if ($names.Count -ne ($resources.Count + $textNames.Count)) { throw "Unexpected extra files" }
+    $hashes = foreach ($key in $resources.Keys) {
+        $stream = $archive.GetEntry("$prefix$key").Open()
+        try { $hash = Get-StreamSha256 $stream } finally { $stream.Dispose() }
+        if ($key -ne $template -and $hash -ne $resources[$key]) { throw "ROM hash mismatch: $key" }
+        $hash.ToLowerInvariant() + "  " + $key
+    }
+    $manifest = (Read-ZipText $archive "resources.sha256").TrimEnd().Split("`n")
+    if (Compare-Object $hashes $manifest -CaseSensitive) { throw "Resource checksum list mismatch" }
+    [PSCustomObject]@{ Zip = $zipResolved; VerifiedResources = $resources.Count; Sha256 = (Get-FileHash $zipResolved).Hash }
+}
+
 $archive = [System.IO.Compression.ZipFile]::OpenRead($zipResolved)
 try {
     $names = @($archive.Entries | ForEach-Object FullName)
@@ -126,6 +212,11 @@ try {
     }
     if ($names | Where-Object { $_ -match '^(system|product)(/|$)' }) {
         throw "Zip contains a mountable system or product root"
+    }
+
+    if ($Supplement) {
+        Test-SupplementArchive
+        return
     }
 
     $required = @(
@@ -273,6 +364,7 @@ try {
     }
 
     $themeProperties = @("resPreviewPath", "resLocalPath", "rightPath", "metaPath")
+    Assert-Presets $normal $dataRoot
     $referencedEntries = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
     $moduleThemeItems = 0
     $moduleResTypes = @()

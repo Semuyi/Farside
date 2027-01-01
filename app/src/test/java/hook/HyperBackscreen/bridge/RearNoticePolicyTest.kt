@@ -15,6 +15,43 @@ class RearNoticePolicyTest {
         assertFalse(normal.copy(app = "example.chat.work").shown(setOf(normal.app)))
     }
 
+    @Test fun lockscreenHonorsBothSwitchesAndEveryPrivacyRestriction() {
+        for (bits in 0 until 32) {
+            val flags = List(5) { bits and (1 shl it) != 0 }
+            val expected = when {
+                bits and 3 != 3 -> NoticeVisibility.HIDDEN
+                bits == 15 -> NoticeVisibility.DETAIL
+                else -> NoticeVisibility.SUMMARY
+            }
+            assertEquals("flags=$bits", expected, RearNoticePolicy.lockscreen(
+                flags[0], flags[1], flags[2], flags[3], flags[4]))
+        }
+    }
+
+    @Test fun lockscreenIncludesOnlySelectedCurrentUserNotifications() {
+        val allowed = setOf(normal.app)
+        assertTrue(RearNoticePolicy.includeLocked(normal.app, allowed, true, false))
+        assertTrue(RearNoticePolicy.includeLocked(normal.app, emptySet(), true, false))
+        assertFalse(RearNoticePolicy.includeLocked(normal.app, allowed, false, false))
+        assertFalse(RearNoticePolicy.includeLocked(normal.app, allowed, true, true))
+        assertFalse(RearNoticePolicy.includeLocked("other.app", allowed, true, false))
+        assertFalse(RearNoticePolicy.includeLocked("", emptySet(), true, false))
+    }
+
+    @Test fun reconnectIsSharedAcrossRequestsAndResetsAfterConnection() {
+        val gate = NoticeReconnect()
+        assertTrue(gate.request(0))
+        assertFalse(gate.request(1))
+        assertFalse(gate.request(4999))
+        assertTrue(gate.request(5000))
+        gate.connected()
+        assertTrue(gate.request(5001))
+        val refresh = NoticeReconnect(30_000L)
+        assertTrue(refresh.request(0))
+        assertFalse(refresh.request(29_999))
+        assertTrue(refresh.request(30_000))
+    }
+
     @Test fun sensitiveAndDedicatedNotificationsStayHiddenEvenForSelectedApps() {
         listOf(normal.copy(currentUser = false), normal.copy(dismissible = false), normal.copy(ongoing = true),
             normal.copy(summary = true), normal.copy(secret = true), normal.copy(suspended = true),

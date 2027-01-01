@@ -285,7 +285,8 @@ public final class SystemServerHooks {
                     if (RearScreenSleepPolicy.keepsRearAwakeOnPowerButton(
                             reason,
                             PrefsBridge.readRearScreenOffTimeoutMillis(module),
-                            PrefsBridge.isRearScreenScheduleActiveNow(module))) {
+                            PrefsBridge.isRearScreenScheduleActiveNow(module))
+                            && !LowBatterySaver.isActive(module)) {
                         module.log(Log.INFO, Constants.LOG_TAG,
                                 "Rear screen kept awake on power button sleep");
                         return false;
@@ -328,7 +329,8 @@ public final class SystemServerHooks {
             if (args.size() == 5 && args.get(1) instanceof Boolean && !(Boolean) args.get(1)) {
                 Integer groupId = readPowerGroupId(args.get(0));
                 if (groupId != null && groupId == Constants.SYSTEM_SECONDARY_DISPLAY_GROUP_ID
-                        && LowBatterySaver.isActive(module)) {
+                        && LowBatterySaverPolicy.forceBlackScreen(LowBatterySaver.isActive(module),
+                                PrefsBridge.isRearScreenScheduleActiveNow(module))) {
                     return chain.proceed(new Object[]{
                             args.get(0), Boolean.TRUE, args.get(2), args.get(3), args.get(4)});
                 }
@@ -457,6 +459,7 @@ public final class SystemServerHooks {
                         chain -> {
                             Object result = chain.proceed();
                             RearDesktopHost.onTaskChanged();
+                            AutoCastHost.onTaskChanged(name);
                             return result;
                         })) {
                     installed++;

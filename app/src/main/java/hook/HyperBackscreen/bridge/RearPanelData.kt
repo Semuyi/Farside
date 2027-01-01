@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.util.Log
 import androidx.core.net.toUri
 import hook.HyperBackscreen.batteryring.LensMetric
 import hook.HyperBackscreen.batteryring.LensSettings
@@ -53,10 +54,14 @@ internal object RearPanelData {
             LIST -> {
                 if (!RearNoticeListener.granted(context) ||
                     !PrefsBridge.readForUi(context, Constants.KEY_REAR_NOTIFICATIONS, false)
-                ) return Bundle()
-                // 开机解锁前后通知监听服务还在重连时，调用方应继续等，不显示成未授权。
-                if (!unlocked(context)) return Bundle().apply { putBoolean("pending", true) }
-                val service = RearNoticeListener.connected
+                ) return Bundle().apply { putBoolean("accessRequired", true) }
+                if (args?.getBoolean("locked") == true || !unlocked(context)) {
+                    return Bundle().apply {
+                        putString("lockscreenApps", PrefsBridge.readStringForUi(context,
+                            Constants.KEY_REAR_NOTIFICATION_APPS, ""))
+                    }
+                }
+                val service = RearNoticeListener.connect(context, fromPanel = true)
                     ?: return Bundle().apply { putBoolean("pending", true) }
                 val page = service.page(args?.getInt("start") ?: 0)
                 if (canShowMessages(context) && service === RearNoticeListener.connected) page
@@ -80,7 +85,7 @@ internal object RearPanelData {
                 val settings = LensSettings.read { PrefsBridge.readBatteryLayoutForUi(context, it) }
                 when {
                     command == NOTICES && settings.needsNotifications && RearNoticeListener.granted(context) ->
-                        RearNoticeListener.connected?.metrics(LensMetric.NOTIFICATIONS in settings,
+                        RearNoticeListener.connect(context)?.metrics(LensMetric.NOTIFICATIONS in settings,
                             LensMetric.COUNTDOWN in settings) ?: Bundle()
                     command == STEPS && LensMetric.STEPS in settings -> Bundle().apply {
                         today(context)?.let { putInt("steps", it) }
@@ -170,13 +175,20 @@ internal object RearPanelData {
     fun request(context: Context, command: String, args: Bundle? = null, result: (Bundle) -> Unit) {
         val app = context.applicationContext ?: context
         try {
-            BackgroundTasks.execute {
+            val work = Runnable {
                 val reply = runCatching {
-                    app.contentResolver.call("content://${Constants.PANEL_PREFERENCE_AUTHORITY}".toUri(),
+                    val response = app.contentResolver.call("content://${Constants.PANEL_PREFERENCE_AUTHORITY}".toUri(),
                         METHOD, command, args)
+                    val apps = response?.getString("lockscreenApps")
+                    if (command == LIST && apps != null) {
+                        LockscreenNotices.page(app, args?.getInt("start") ?: 0, apps)
+                    } else response
+                }.onFailure {
+                    Log.w(Constants.LOG_TAG, "Rear panel: $command failed (${it.javaClass.simpleName})")
                 }.getOrNull()
                 Handler(Looper.getMainLooper()).post { runCatching { result(reply ?: Bundle()) } }
             }
+            if (command == LIST) BackgroundTasks.executeNotice(work) else BackgroundTasks.execute(work)
         } catch (_: java.util.concurrent.RejectedExecutionException) {
             result(Bundle())
         }

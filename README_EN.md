@@ -53,6 +53,7 @@
 | Rear music widget allowlist | Built-in list | Adds apps that may show the rear music card |
 | Rear widgets | None | Swipe down from the top of the rear screen; placed clear of the camera, up to 6 |
 | Rear live notifications | — | Checks whether Rear Screen Center supports live notifications and posts a two-minute demo |
+| Rear notification center | Off | Grant notification access to view alerts from selected apps in the quick panel. Lock screen and rear notification settings control visibility. When details are hidden, only the app name and time appear. Unlock to dismiss alerts or use supported quick replies. |
 | Remove app-card limit | On | Removes the rear app-card count limit |
 | Disable rear-screen protection prompt | Off | Blocks the prompt asking users to turn off the front screen first |
 | Face enrollment compatibility | Off | Turn on when AI Companion asks you to enroll a face |
@@ -195,7 +196,12 @@ ksu-module/                  Rear-screen add-on resource module (KernelSU / Magi
 
 ## Add-on resource module
 
-`ksu-module/` is the companion KernelSU / Magisk module that syncs 18 Pro Max rear-screen personalization and app-card resources to the device. Resources are extracted from a ROM at build time; the repository only keeps scripts. Folders containing Xiaomi files (`analysis/`, `archive/`, `out/*.zip`) stay local, and the packaged zip ships as a Release attachment. See [ksu-module/README.md](ksu-module/README.md) for building and validation. Systems that ship the 18 Pro rear-screen features (17 Pro Max from the OS4.0.10.0 beta) and already contain the Creative Time "浮光" wallpaper provide these resources themselves and do not need the add-on; when a 4.0.10.0 system is still missing that wallpaper, the installer detects it and lets the 1.8 add-on supply it.
+Choose one KernelSU / Magisk package based on the rear-screen resources your system provides. Enable the Theme Manager scope for Farside and reboot after installation.
+
+- **Supplement** `Farside_Presets_v1.zip` adds the Creative Time wallpaper 浮光 and the pets 小狍 and 皮皮 on systems with native rear-screen features, including some OS4.0.10.0 builds.
+- **Full package** `Farside_v1.8.zip` provides 14 personalization presets, including all three above, and six app cards for older systems.
+
+If all resources are already present, you can use the system presets directly. The build extracts resources from a ROM. See [ksu-module/README.md](ksu-module/README.md) for build and validation instructions.
 
 Preset app cards added by the add-on (desk calendar, upcoming events, incognito mode, Xiaomi Home camera, Xiaomi car, stocks) stay removed after you delete them under "My app cards"; booting does not add them back. To get them back, open the add-on status panel and tap "恢复预置卡" (restore preset cards) in the Rear Screen Center section.
 

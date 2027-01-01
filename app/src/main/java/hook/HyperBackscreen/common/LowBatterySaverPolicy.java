@@ -16,6 +16,22 @@ public final class LowBatterySaverPolicy {
     private LowBatterySaverPolicy() {
     }
 
+    /** 回差只适用于连续使用同一个阈值的测量。 */
+    public static final class State {
+        private int previousThreshold;
+        private boolean active;
+
+        public boolean update(int level, boolean powered, int threshold) {
+            active = next(active && previousThreshold == threshold, level, powered, threshold);
+            previousThreshold = threshold;
+            return active;
+        }
+    }
+
+    public static boolean forceBlackScreen(boolean saving, boolean scheduled) {
+        return saving && !scheduled;
+    }
+
     /** 只认 10 / 15 / 20，其它值一律回落到默认档。 */
     public static int parseThreshold(String raw) {
         if (raw != null) {

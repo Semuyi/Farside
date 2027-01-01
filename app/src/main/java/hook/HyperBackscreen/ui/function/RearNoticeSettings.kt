@@ -56,6 +56,19 @@ internal fun RearNoticeSettings(
         )
         if (enabled) {
             NoticeAccessRow()
+            val context = LocalContext.current
+            val feedback = LocalUiFeedback.current
+            val failed = stringResource(R.string.activity_open_failed)
+            ArrowPreference(
+                title = stringResource(R.string.rear_notice_autostart),
+                summary = stringResource(R.string.rear_notice_autostart_summary),
+                onClick = {
+                    runCatching {
+                        context.startActivity(Intent("miui.intent.action.OP_AUTO_START")
+                            .setPackage("com.miui.securitycenter"))
+                    }.onFailure { feedback?.show(failed) }
+                },
+            )
             ArrowPreference(
                 title = stringResource(R.string.rear_notice_apps),
                 summary = if (selected.isEmpty()) stringResource(R.string.rear_notice_all)

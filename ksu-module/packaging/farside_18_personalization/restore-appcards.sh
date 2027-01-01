@@ -55,7 +55,8 @@ if [ ! -s "$REMOVED_IDS" ]; then
     exit 0
 fi
 
-if ! acquire_lock; then
+exec 9<"$MODDIR/service.sh" || exit 1
+if ! flock -n 0 <&9 || [ -e "$MODDIR/.uninstalling" ] || [ -e "$MODDIR/remove" ] || ! acquire_lock; then
     echo "开机同步还在进行（开机后约 5 分钟内会持续复查卡片），这次没有改动。"
     echo "过几分钟再点一次即可。"
     echo "RESULT=fail"
@@ -85,6 +86,7 @@ if [ -f "$DELIVERED_IDS" ]; then
 fi
 rm -f "$REMOVED_IDS"
 release_lock
+exec 9<&-
 
 FARSIDE_NO_GUARD=1 sh "$MODDIR/service.sh" >/dev/null 2>&1
 sync_rc=$?

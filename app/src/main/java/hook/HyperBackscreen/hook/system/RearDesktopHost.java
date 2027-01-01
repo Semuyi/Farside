@@ -181,9 +181,12 @@ final class RearDesktopHost {
             filter.addAction(Intent.ACTION_SCREEN_OFF);
             filter.addAction(Intent.ACTION_SCREEN_ON);
             filter.addAction(Intent.ACTION_USER_PRESENT);
+            filter.addAction(Intent.ACTION_POWER_CONNECTED);
+            filter.addAction(Intent.ACTION_POWER_DISCONNECTED);
             systemContext.registerReceiver(new BroadcastReceiver() {
                 @Override
                 public void onReceive(Context receiverContext, Intent intent) {
+                    AutoCastHost.signal(true);
                     if (ACTION_USER_SWITCHED.equals(intent.getAction())) {
                         endCast("user switched");
                         apply(SESSION.onSystemEnd(EndReason.USER_SWITCHED));
